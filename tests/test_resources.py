@@ -398,6 +398,78 @@ class TestRepresentacion:
         client.representacion.verificar("B1", pdf_firmado=b"%PDF-signed")
         assert cuerpo(mock_http)["pdfFirmado"] == base64.b64encode(b"%PDF-signed").decode()
 
+    def test_firmar_identidad_sin_argumentos(self, client, mock_http):
+        mock_http.add(
+            mock_http.POST,
+            f"{MANAGE}/v1/clientes/12345678Z/representacion/firmar-identidad",
+            json={
+                "nif": "12345678Z",
+                "url": "https://verify.veribai.com/s/tok",
+                "sesionId": "74c0f4da",
+                "canal": "email",
+                "cobro": {"precio": "2.00", "seCobraSiFalla": False},
+            },
+        )
+        respuesta = client.representacion.firmar_identidad("12345678Z")
+        assert respuesta["url"] == "https://verify.veribai.com/s/tok"
+        assert respuesta["cobro"]["seCobraSiFalla"] is False
+        # Every field is optional, and an unset one must not travel as null.
+        assert cuerpo(mock_http) == {}
+
+    def test_firmar_identidad_con_argumentos(self, client, mock_http):
+        mock_http.add(
+            mock_http.POST, f"{MANAGE}/v1/clientes/B1/representacion/firmar-identidad", json={}
+        )
+        client.representacion.firmar_identidad(
+            "B1", canal="sms", url_retorno="https://ejemplo.com/vuelta", acepta_cobro_si_falla=True
+        )
+        assert cuerpo(mock_http) == {
+            "canal": "sms",
+            "urlRetorno": "https://ejemplo.com/vuelta",
+            "aceptaCobroSiFalla": True,
+        }
+
+    def test_firmar_identidad_se_reintenta(self, client_con_reintentos, mock_http):
+        # An open session is answered again rather than opened twice, so a 502
+        # from the identity provider ("nothing was started") is safe to retry.
+        ruta = f"{MANAGE}/v1/clientes/B1/representacion/firmar-identidad"
+        mock_http.add(
+            mock_http.POST,
+            ruta,
+            status=502,
+            json={"code": "IDENTITY_PROVIDER_UNAVAILABLE", "message": "x"},
+        )
+        mock_http.add(mock_http.POST, ruta, json={"url": "u", "yaExistente": True})
+        assert client_con_reintentos.representacion.firmar_identidad("B1")["url"] == "u"
+        assert len(mock_http.calls) == 2
+
+    def test_firmar_identidad_desde_test(self, client, mock_http):
+        mock_http.add(
+            mock_http.POST,
+            f"{MANAGE}/v1/clientes/B1/representacion/firmar-identidad",
+            status=409,
+            json={"code": "PRODUCTION_REQUIRED", "message": "x"},
+        )
+        with pytest.raises(veribai.ConflictError) as exc:
+            client.representacion.firmar_identidad("B1")
+        assert exc.value.code == "PRODUCTION_REQUIRED"
+
+    def test_firmar_identidad_intento_de_pago_sin_aceptar(self, client, mock_http):
+        mock_http.add(
+            mock_http.POST,
+            f"{MANAGE}/v1/clientes/B1/representacion/firmar-identidad",
+            status=409,
+            json={
+                "code": "PAID_ATTEMPT_NOT_ACCEPTED",
+                "message": "x",
+                "cobro": {"precio": "2.00", "seCobraSiFalla": True},
+            },
+        )
+        with pytest.raises(veribai.ConflictError) as exc:
+            client.representacion.firmar_identidad("B1")
+        # The price the caller is being asked to accept travels on the error.
+        assert exc.value.payload["cobro"]["seCobraSiFalla"] is True
+
     def test_estado_y_cancelacion(self, client, mock_http):
         mock_http.add(
             mock_http.GET,
@@ -513,7 +585,21 @@ class TestWebhooks:
     def test_eventos_publicados(self):
         from veribai.resources.webhooks import EVENTOS
 
-        assert EVENTOS == ("factura.registrada", "factura.rechazada", "factura.anulada")
+        assert EVENTOS == (
+            "factura.registrada",
+            "factura.rechazada",
+            "factura.anulada",
+            "representacion.firmada",
+            "representacion.en_revision",
+            "representacion.rechazada",
+        )
+
+    def test_una_sola_lista_de_eventos(self):
+        # Two modules publish it; a new event added to one only would go unnoticed.
+        from veribai import webhooks
+        from veribai.resources.webhooks import EVENTOS
+
+        assert webhooks.EVENTOS == EVENTOS
 
 
 class TestCumplimiento:

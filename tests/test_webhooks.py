@@ -197,6 +197,57 @@ class TestRechazo:
         assert entrega.sistema_fiscal is None
 
 
+class TestRepresentacion:
+    def _entrega(self, evento, **datos):
+        cuerpo = json.dumps(
+            {
+                "evento": evento,
+                "idEntrega": "i",
+                "timestamp": "t",
+                "datos": {"nif": "12345678Z", "entorno": "live", **datos},
+            }
+        ).encode("utf-8")
+        return webhooks.parse_entrega(cuerpo, cabeceras(cuerpo), secreto=SECRETO)
+
+    def test_firmada(self):
+        entrega = self._entrega(
+            "representacion.firmada", estadoRepresentacion="firmado", via="identidad"
+        )
+        assert entrega.representacion_firmada is True
+        assert entrega.nif == "12345678Z"
+        assert entrega.estado_representacion == "firmado"
+        assert entrega.datos["via"] == "identidad"
+
+    def test_no_se_confunde_con_una_factura(self):
+        # A handler written for invoices branches on `rechazada`; a refused signing
+        # must not walk into it and be read as an invoice that was not filed.
+        entrega = self._entrega(
+            "representacion.rechazada",
+            estadoRepresentacion="pendiente",
+            via="identidad",
+            motivo="IDENTITY_NOT_APPROVED",
+        )
+        assert entrega.representacion_rechazada is True
+        assert entrega.rechazada is False
+        assert entrega.motivo_rechazo is None
+        assert entrega.id_factura is None
+        assert entrega.nif_emisor is None
+
+    def test_en_revision(self):
+        entrega = self._entrega(
+            "representacion.en_revision", estadoRepresentacion="firmado_pendiente_revision"
+        )
+        assert entrega.representacion_en_revision is True
+        assert entrega.representacion_firmada is False
+
+    def test_una_factura_no_trae_nada_de_esto(self):
+        entrega = webhooks.parse_entrega(CUERPO, cabeceras(), secreto=SECRETO)
+        assert entrega.nif is None
+        assert entrega.estado_representacion is None
+        assert entrega.representacion_firmada is False
+        assert entrega.representacion_rechazada is False
+
+
 class TestCabecerasRaras:
     def test_mapeo_sin_get(self):
         class SoloItems:

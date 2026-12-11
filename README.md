@@ -227,7 +227,7 @@ la API (en español), así que lo que leas en la
 | `client.nif` | `validar` |
 | `client.clientes` | `listar` · `asientos` · `crear` · `obtener` · `modificar` · `promover` · `cambiar_estado` · `activar` · `desactivar` |
 | `client.dispositivos` | `listar` · `registrar` · `dar_de_baja` · `promover` · `solicitar_activacion` · `reservar_series_centralizadas` · `liberar_serie_centralizada` |
-| `client.representacion` | `generar` · `firmar` · `verificar` · `estado` · `cancelar_firma` |
+| `client.representacion` | `generar` · `firmar` · `verificar` · `firmar_identidad` · `estado` · `cancelar_firma` |
 | `client.webhooks` | `listar` · `crear` · `obtener` · `modificar` · `eliminar` · `listar_clientes` · `vincular_clientes` · `desvincular_cliente` |
 | `client.cumplimiento` | `declaracion_responsable` |
 
@@ -240,6 +240,32 @@ decidido así porque la API va incorporando campos nuevos (hace poco se añadier
 misma semana), y con modelos cerrados cada campo nuevo obligaría a actualizar el cliente.
 Solo usamos objetos tipados donde leer mal un campo puede salir caro: `Verdicto`, `Pagina` y
 `webhooks.Entrega`.
+
+### Firma online (DNI y selfie)
+
+Un autónomo sin certificado digital puede firmar el documento de representación con su DNI
+y un selfie. `firmar_identidad` no firma nada: devuelve el enlace que le tienes que enviar,
+y el resultado se lee después en `estado` o llega por webhook.
+
+```python
+sesion = client.representacion.firmar_identidad("12345678Z", canal="sms")
+enviar_al_autonomo(sesion["url"])  # lo abre en el móvil; quien tenga el enlace puede firmar
+
+estado = client.representacion.estado("12345678Z")
+estado["sesionIdentidad"]["estado"]  # abierta · completada · rechazada · caducada
+```
+
+- **Tiene coste**, a diferencia de la firma con certificado. `sesion["cobro"]` indica el
+  precio y si una sesión rechazada también se cobraría (`seCobraSiFalla`). Cuando es así,
+  hay que enviar `acepta_cobro_si_falla=True` o la API responde
+  `409 PAID_ATTEMPT_NOT_ACCEPTED` sin abrir nada.
+- **Solo en LIVE**, precisamente porque se cobra: la cuenta tiene que tener el entorno LIVE
+  activado, que es cuando hay una tarjeta a la que cargarlo. No hay versión de sandbox: con
+  una clave de TEST la API responde `409 PRODUCTION_REQUIRED`.
+- **Un enlace por cliente.** Mientras la sesión siga abierta, volver a llamar devuelve la
+  misma (`yaExistente`). Para invalidar el enlace antes de que caduque, `cancelar_firma`.
+- La cuenta tiene que tener activada la firma online (`403 IDENTITY_SIGNING_NOT_ENABLED`) y
+  el cliente debe ser un autónomo (`400 IDENTITY_SIGNING_ONLY_AUTONOMOS`).
 
 `client.facturas.qr()` devuelve directamente los bytes del PNG, listos para guardar en un
 fichero, y `guardar_qr()` lo hace por ti.
@@ -286,6 +312,19 @@ Cada evento se entrega **al menos una vez**, así que recibir duplicados es norm
 reintentos llevan exactamente el mismo cuerpo y el mismo `idEntrega`, un UUIDv5 que se
 calcula a partir del webhook, la factura y el evento (nunca es aleatorio), así que puedes
 usarlo con total seguridad para descartar duplicados.
+
+Además de los eventos `factura.*`, un webhook recibe `representacion.firmada`,
+`representacion.en_revision` y `representacion.rechazada` cuando cambia el documento de
+representación de un cliente. No llevan factura: el cliente va en `entrega.nif` y el estado
+en `entrega.estado_representacion`. Un webhook sin `eventos` los recibe todos, así que tu
+endpoint debe responder `200` también a los eventos que no le interesen.
+
+```python
+if entrega.representacion_firmada:
+    ...  # el cliente ya puede facturar en LIVE
+elif entrega.representacion_rechazada:
+    ...  # entrega.datos["motivo"] dice por qué
+```
 
 No es posible darse de baja de `factura.rechazada`: una factura rechazada no se ha
 presentado, y presentarla sigue siendo responsabilidad del obligado tributario.

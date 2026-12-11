@@ -43,7 +43,14 @@ CABECERA_IDEMPOTENCIA = "Idempotency-Key"
 
 PREFIJO_FIRMA = "sha256="
 
-EVENTOS = ("factura.registrada", "factura.rechazada", "factura.anulada")
+EVENTOS = (
+    "factura.registrada",
+    "factura.rechazada",
+    "factura.anulada",
+    "representacion.firmada",
+    "representacion.en_revision",
+    "representacion.rechazada",
+)
 
 
 @dataclass(frozen=True)
@@ -83,6 +90,11 @@ class Entrega:
     receives all of them, and a subscription can change without your handler being
     redeployed. Answering 4xx to an unexpected event only earns a retry, and 20
     consecutive failures suspend the webhook.
+
+    Two families share this envelope. The ``factura.*`` events carry an invoice;
+    the ``representacion.*`` events carry a client's representation document and
+    nothing about invoices, so :attr:`id_factura` and :attr:`nif_emisor` are
+    ``None`` on them and the client is in :attr:`nif`.
     """
 
     evento: str
@@ -120,6 +132,8 @@ class Entrega:
     def rechazada(self) -> bool:
         """The authority REJECTED the record terminally: it is **not** filed.
 
+        Invoices only: a refused signing is :attr:`representacion_rechazada`.
+
         The filing obligation is the taxpayer's, which is why this event cannot
         be excluded from a webhook subscription.
         """
@@ -129,6 +143,43 @@ class Entrega:
     def anulada(self) -> bool:
         """A cancellation was accepted."""
         return self.evento == "factura.anulada"
+
+    @property
+    def nif(self) -> Optional[str]:
+        """The client's NIF, on the ``representacion.*`` events."""
+        valor = self.datos.get("nif")
+        return str(valor) if valor is not None else None
+
+    @property
+    def estado_representacion(self) -> Optional[str]:
+        """The document's state after the change, on the ``representacion.*`` events."""
+        valor = self.datos.get("estadoRepresentacion")
+        return str(valor) if valor is not None else None
+
+    @property
+    def representacion_firmada(self) -> bool:
+        """The client's representation document is ``firmado``: the LIVE gate is open.
+
+        ``datos["via"]`` says how: ``certificado``, or ``identidad`` for a
+        signing with an ID document and a selfie.
+        """
+        return self.evento == "representacion.firmada"
+
+    @property
+    def representacion_en_revision(self) -> bool:
+        """Signed, but a person at VeriBai must confirm it; another event follows."""
+        return self.evento == "representacion.en_revision"
+
+    @property
+    def representacion_rechazada(self) -> bool:
+        """The signing did not stand. :attr:`estado_representacion` says which case.
+
+        ``rechazado``: VeriBai's reviewer rejected the document, and
+        ``datos["motivo"]`` is the reviewer's own words. ``pendiente``: an identity
+        signing was refused or expired, ``datos["motivo"]`` is a short code and a
+        new session can be started.
+        """
+        return self.evento == "representacion.rechazada"
 
     @property
     def motivo_rechazo(self) -> Optional[MotivoRechazo]:
