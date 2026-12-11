@@ -51,6 +51,12 @@ def recibir() -> tuple[str, int]:
             print(f"  además [{extra.codigo}] {extra.descripcion}")
     elif entrega.anulada:
         print(f"anulada {entrega.id_factura}")
+    elif entrega.representacion_firmada:
+        # El documento de representación del cliente ya está firmado.
+        print(f"representación firmada {entrega.nif} (vía {entrega.datos.get('via')})")
+    elif entrega.representacion_rechazada:
+        print(f"representación no firmada {entrega.nif}: {entrega.datos.get('motivo')}")
+    # Cualquier otro evento se ignora, pero se responde 200 igualmente.
 
     # Responde rápido. Tardar más de 10 s cuenta como fallo y se reintenta; 20 fallos
     # consecutivos suspenden el webhook. Encola el trabajo de verdad.

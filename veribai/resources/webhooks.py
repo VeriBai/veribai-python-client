@@ -16,7 +16,14 @@ from urllib.parse import quote
 from ..serialization import limpiar
 from ._base import Recurso
 
-EVENTOS = ("factura.registrada", "factura.rechazada", "factura.anulada")
+EVENTOS = (
+    "factura.registrada",
+    "factura.rechazada",
+    "factura.anulada",
+    "representacion.firmada",
+    "representacion.en_revision",
+    "representacion.rechazada",
+)
 
 
 class WebhooksRecurso(Recurso):
@@ -47,6 +54,7 @@ class WebhooksRecurso(Recurso):
                 most integrations want. ``factura.rechazada`` **cannot** be
                 excluded: a rejected record was not filed, and the filing
                 obligation is the taxpayer's, so a list without it is refused.
+                The ``representacion.*`` events can be left out.
 
         This call is **not** retried after a network error: a second attempt
         would create a second webhook, and the API has no identity to replay on.

@@ -6,6 +6,33 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es/1.1.0/), y el 
 
 Desde la `1.0.0`, un cambio incompatible solo llega con una versión mayor.
 
+## [1.1.0]
+
+### Añadido
+
+- **`representacion.firmar_identidad(nif, canal=, url_retorno=, acepta_cobro_si_falla=)`**
+  (`POST /v1/clientes/{nif}/representacion/firmar-identidad`): inicia la «Firma online», la
+  firma del documento de representación con DNI y selfie para autónomos sin certificado
+  digital. Devuelve el enlace (`url`) que hay que enviar al firmante y el bloque `cobro` con
+  el precio. Tiene coste por sesión, y por eso solo funciona con una clave de LIVE
+  (`409 PRODUCTION_REQUIRED` con una de TEST). Mientras la sesión siga abierta, repetir la llamada
+  devuelve la misma con `yaExistente`, y por eso el cliente la reintenta tras un error de
+  red o un `502 IDENTITY_PROVIDER_UNAVAILABLE`.
+- **Eventos `representacion.firmada`, `representacion.en_revision` y
+  `representacion.rechazada`** en `webhooks.EVENTOS`, y en `webhooks.Entrega` las
+  propiedades `nif`, `estado_representacion`, `representacion_firmada`,
+  `representacion_en_revision` y `representacion_rechazada`. Estos eventos no llevan
+  factura: `id_factura` y `nif_emisor` valen `None`, y `entrega.rechazada` sigue siendo
+  `True` solo para `factura.rechazada`.
+
+### Documentación
+
+- **`sesionIdentidad` en `representacion.estado`**: la sesión de firma online del cliente
+  (`estado`, `canal`, `caducaEn`, `iniciadaEn`, `url`, `motivo`, `nuevaSesionDesde`,
+  `intentosFallidosGratisRestantes`); falta si el cliente nunca inició una.
+- **`representacion.cancelar_firma`** también termina una sesión de firma online abierta: el
+  enlace deja de funcionar, no se cobra nada y no se envía ningún evento.
+
 ## [1.0.0]
 
 Primera versión estable. Respecto a la `0.5.2` no cambia ningún método, parámetro ni
@@ -373,6 +400,7 @@ producción todavía no se ha ejercitado.
 - `cuenta.consumo()` documenta `observadoEn` y que el único aviso fiable de haber agotado el
   cupo es un `429`: la cifra se refresca por ciclos y puede ir minutos por detrás.
 
+[1.1.0]: https://github.com/VeriBai/veribai-python-client/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/VeriBai/veribai-python-client/compare/v0.5.2...v1.0.0
 [0.5.2]: https://github.com/VeriBai/veribai-python-client/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/VeriBai/veribai-python-client/compare/v0.5.0...v0.5.1
