@@ -51,6 +51,10 @@ def recibir() -> tuple[str, int]:
             print(f"  además [{extra.codigo}] {extra.descripcion}")
     elif entrega.anulada:
         print(f"anulada {entrega.id_factura}")
+    elif entrega.aceptada_con_errores:
+        # Solo VeriFactu. SÍ está presentada, pero hay que corregirla con una subsanación.
+        errores = entrega.motivo_errores
+        print(f"con errores {entrega.id_factura}: [{errores.codigo}] {errores.descripcion}")
     elif entrega.representacion_firmada:
         # El documento de representación del cliente ya está firmado.
         print(f"representación firmada {entrega.nif} (vía {entrega.datos.get('via')})")

@@ -6,6 +6,20 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es/1.1.0/), y el 
 
 Desde la `1.0.0`, un cambio incompatible solo llega con una versión mayor.
 
+## [Sin publicar]
+
+### Añadido
+
+- **Evento `factura.aceptada_con_errores`** en `webhooks.EVENTOS` (el cuarto, tras
+  `factura.anulada`), y en `webhooks.Entrega` las propiedades `aceptada_con_errores` y
+  `motivo_errores` (un `MotivoErrores` con el `codigo` y la `descripcion` de la AEAT, que
+  pueden venir vacíos). Solo VeriFactu: la AEAT ha aceptado el registro con errores, así
+  que está presentado, pero hay que corregirlo con una subsanación (`subsanar`). Se envía
+  una vez por registro; `factura.registrada` llega cuando la AEAT acepta la subsanación.
+  No es un rechazo: `entrega.rechazada` vale `False` y `motivo_rechazo`, `None`. Es
+  opcional en `eventos`; un webhook que ya tiene una lista de `eventos` guardada no lo
+  recibe hasta que lo añadas.
+
 ## [1.1.1]
 
 ### Documentación

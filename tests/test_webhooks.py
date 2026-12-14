@@ -197,6 +197,52 @@ class TestRechazo:
         assert entrega.sistema_fiscal is None
 
 
+class TestAceptadaConErrores:
+    def _entrega(self, **datos):
+        cuerpo = json.dumps(
+            {
+                "evento": "factura.aceptada_con_errores",
+                "idEntrega": "id-3",
+                "timestamp": "2026-12-14T10:00:00Z",
+                "datos": {
+                    "sistemaFiscal": "verifactu",
+                    "nifEmisor": "B12345674",
+                    "idFactura": "FAC-3",
+                    "estadoFactura": "aceptada_con_errores",
+                    "tipoRegistro": "alta",
+                    **datos,
+                },
+            }
+        ).encode("utf-8")
+        return webhooks.parse_entrega(cuerpo, cabeceras(cuerpo), secreto=SECRETO)
+
+    def test_motivo_de_errores(self):
+        entrega = self._entrega(motivoErrores={"codigo": "2000", "descripcion": "Aviso"})
+        assert entrega.aceptada_con_errores is True
+        motivo = entrega.motivo_errores
+        assert motivo == webhooks.MotivoErrores(codigo="2000", descripcion="Aviso")
+
+    def test_no_es_un_rechazo_ni_un_registro(self):
+        # The record is filed: a handler that branches on `rechazada` or
+        # `registrada` must not take this event for either.
+        entrega = self._entrega(motivoErrores={"codigo": "2000", "descripcion": "Aviso"})
+        assert entrega.rechazada is False
+        assert entrega.registrada is False
+        assert entrega.motivo_rechazo is None
+
+    def test_motivo_vacio(self):
+        entrega = self._entrega(motivoErrores={"codigo": "", "descripcion": ""})
+        assert entrega.motivo_errores == webhooks.MotivoErrores(codigo="", descripcion="")
+
+    def test_sin_motivo(self):
+        assert self._entrega().motivo_errores is None
+
+    def test_otros_eventos_no_traen_motivo_de_errores(self):
+        entrega = webhooks.parse_entrega(CUERPO, cabeceras(), secreto=SECRETO)
+        assert entrega.aceptada_con_errores is False
+        assert entrega.motivo_errores is None
+
+
 class TestRepresentacion:
     def _entrega(self, evento, **datos):
         cuerpo = json.dumps(

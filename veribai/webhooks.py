@@ -47,6 +47,7 @@ EVENTOS = (
     "factura.registrada",
     "factura.rechazada",
     "factura.anulada",
+    "factura.aceptada_con_errores",
     "representacion.firmada",
     "representacion.en_revision",
     "representacion.rechazada",
@@ -77,6 +78,24 @@ class MotivoRechazo:
                 for m in adicionales
                 if isinstance(m, Mapping)
             ),
+        )
+
+
+@dataclass(frozen=True)
+class MotivoErrores:
+    """The AEAT's own code and text for a record it accepted with errors.
+
+    Both are empty strings when the AEAT sent none.
+    """
+
+    codigo: str
+    descripcion: str
+
+    @classmethod
+    def desde(cls, datos: Mapping[str, Any]) -> MotivoErrores:
+        return cls(
+            codigo=str(datos.get("codigo", "")),
+            descripcion=str(datos.get("descripcion", "")),
         )
 
 
@@ -145,6 +164,18 @@ class Entrega:
         return self.evento == "factura.anulada"
 
     @property
+    def aceptada_con_errores(self) -> bool:
+        """The AEAT accepted the record WITH ERRORS: it is filed, and must be corrected.
+
+        VeriFactu only; TicketBAI never sends it. This is not a rejection, so
+        :attr:`rechazada` is ``False`` and no ``factura.registrada`` is sent for
+        this record. Read :attr:`motivo_errores`, fix the data and send it through
+        ``subsanar``: ``factura.registrada`` follows when the correction is
+        accepted, or this event again if it is accepted with errors too.
+        """
+        return self.evento == "factura.aceptada_con_errores"
+
+    @property
     def nif(self) -> Optional[str]:
         """The client's NIF, on the ``representacion.*`` events."""
         valor = self.datos.get("nif")
@@ -187,6 +218,14 @@ class Entrega:
         crudo = self.datos.get("motivoRechazo")
         if isinstance(crudo, Mapping):
             return MotivoRechazo.desde(crudo)
+        return None
+
+    @property
+    def motivo_errores(self) -> Optional[MotivoErrores]:
+        """What the AEAT objected to, present on ``factura.aceptada_con_errores`` only."""
+        crudo = self.datos.get("motivoErrores")
+        if isinstance(crudo, Mapping):
+            return MotivoErrores.desde(crudo)
         return None
 
 
@@ -294,6 +333,7 @@ __all__ = [
     "CABECERA_TIMESTAMP",
     "EVENTOS",
     "Entrega",
+    "MotivoErrores",
     "MotivoRechazo",
     "firma_esperada",
     "parse_entrega",

@@ -589,6 +589,7 @@ class TestWebhooks:
             "factura.registrada",
             "factura.rechazada",
             "factura.anulada",
+            "factura.aceptada_con_errores",
             "representacion.firmada",
             "representacion.en_revision",
             "representacion.rechazada",
