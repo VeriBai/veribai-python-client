@@ -85,8 +85,10 @@ class RepresentacionRecurso(Recurso):
         ``representacion.*`` webhook events.
 
         Args:
-            canal: ``"email"`` (the API's default) or ``"sms"``: how the signer
-                receives the code of the signature.
+            canal: how the signer receives the code of the signature. Always
+                their phone: ``"sms"`` is the only value and the API's default,
+                so it can be left out. Any other value answers
+                ``400 VALIDATION_ERROR`` and opens nothing.
             url_retorno: an ``https`` URL of yours where the signer lands afterwards.
             acepta_cobro_si_falla: must be ``True`` once the client has had 2
                 refused sessions, because from then on a session is charged even
@@ -118,7 +120,9 @@ class RepresentacionRecurso(Recurso):
         (``400 IDENTITY_SIGNING_ONLY_AUTONOMOS``). After 2 refused sessions on the
         same day no new one opens until the next
         (``409 IDENTITY_SIGNING_DAILY_LIMIT``, with ``nuevaSesionDesde`` in
-        ``exc.payload``). Branch on ``exc.code``.
+        ``exc.payload``). While the account owes a payment no new session opens
+        (``409 PAYMENT_PENDING``); an open one is still answered with its link.
+        Branch on ``exc.code``.
         """
         cuerpo = limpiar(
             {

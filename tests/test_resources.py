@@ -406,7 +406,7 @@ class TestRepresentacion:
                 "nif": "12345678Z",
                 "url": "https://verify.veribai.com/s/tok",
                 "sesionId": "74c0f4da",
-                "canal": "email",
+                "canal": "sms",
                 "cobro": {"precio": "2.00", "seCobraSiFalla": False},
             },
         )
