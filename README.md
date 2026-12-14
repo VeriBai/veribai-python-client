@@ -331,6 +331,17 @@ elif entrega.representacion_rechazada:
     ...  # entrega.datos["motivo"] dice por qué
 ```
 
+En VeriFactu, la AEAT puede aceptar un registro con errores. Llega entonces
+`factura.aceptada_con_errores` en lugar de `factura.registrada`: el registro sí está
+presentado, pero hay que corregirlo con una subsanación (`subsanar`). Cuando la AEAT acepta
+la subsanación llega `factura.registrada`. TicketBAI no envía este evento.
+
+```python
+if entrega.aceptada_con_errores:
+    motivo = entrega.motivo_errores  # código y descripción de la AEAT; pueden venir vacíos
+    ...  # corrige los datos y envía la subsanación
+```
+
 No es posible darse de baja de `factura.rechazada`: una factura rechazada no se ha
 presentado, y presentarla sigue siendo responsabilidad del obligado tributario.
 
