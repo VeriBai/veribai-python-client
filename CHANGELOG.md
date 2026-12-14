@@ -6,7 +6,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es/1.1.0/), y el 
 
 Desde la `1.0.0`, un cambio incompatible solo llega con una versión mayor.
 
-## [Sin publicar]
+## [1.2.0]
 
 ### Añadido
 
@@ -427,6 +427,7 @@ producción todavía no se ha ejercitado.
 - `cuenta.consumo()` documenta `observadoEn` y que el único aviso fiable de haber agotado el
   cupo es un `429`: la cifra se refresca por ciclos y puede ir minutos por detrás.
 
+[1.2.0]: https://github.com/VeriBai/veribai-python-client/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/VeriBai/veribai-python-client/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/VeriBai/veribai-python-client/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/VeriBai/veribai-python-client/compare/v0.5.2...v1.0.0
