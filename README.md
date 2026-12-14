@@ -248,7 +248,7 @@ y un selfie. `firmar_identidad` no firma nada: devuelve el enlace que le tienes 
 y el resultado se lee después en `estado` o llega por webhook.
 
 ```python
-sesion = client.representacion.firmar_identidad("12345678Z", canal="sms")
+sesion = client.representacion.firmar_identidad("12345678Z")
 enviar_al_autonomo(sesion["url"])  # lo abre en el móvil; quien tenga el enlace puede firmar
 
 estado = client.representacion.estado("12345678Z")
@@ -264,8 +264,13 @@ estado["sesionIdentidad"]["estado"]  # abierta · completada · rechazada · cad
   una clave de TEST la API responde `409 PRODUCTION_REQUIRED`.
 - **Un enlace por cliente.** Mientras la sesión siga abierta, volver a llamar devuelve la
   misma (`yaExistente`). Para invalidar el enlace antes de que caduque, `cancelar_firma`.
+- **El código de la firma llega por SMS** al móvil del firmante. `canal` es opcional: `"sms"`
+  es su único valor y el que se usa por defecto; con cualquier otro la API responde
+  `400 VALIDATION_ERROR` sin abrir nada.
 - La cuenta tiene que tener activada la firma online (`403 IDENTITY_SIGNING_NOT_ENABLED`) y
   el cliente debe ser un autónomo (`400 IDENTITY_SIGNING_ONLY_AUTONOMOS`).
+- Si la cuenta tiene un pago pendiente no se abre ninguna sesión nueva
+  (`409 PAYMENT_PENDING`); una sesión ya abierta se sigue devolviendo con su enlace.
 
 `client.facturas.qr()` devuelve directamente los bytes del PNG, listos para guardar en un
 fichero, y `guardar_qr()` lo hace por ti.

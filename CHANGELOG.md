@@ -6,6 +6,19 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es/1.1.0/), y el 
 
 Desde la `1.0.0`, un cambio incompatible solo llega con una versión mayor.
 
+## [1.1.1]
+
+### Documentación
+
+- **`canal` en `representacion.firmar_identidad`**: el código de la firma llega siempre por
+  SMS al móvil del firmante. `"sms"` es el único valor de `canal` y el que la API usa por
+  defecto (la documentación decía `"email"`); con cualquier otro responde
+  `400 VALIDATION_ERROR` sin abrir nada. El cliente no cambia: `canal` sigue siendo opcional
+  y solo se envía si lo indicas.
+- **`409 PAYMENT_PENDING` en `representacion.firmar_identidad`**: si la cuenta tiene un pago
+  pendiente no se abre ninguna sesión nueva; una sesión ya abierta se sigue devolviendo con
+  su enlace. Llega como `ConflictError`, con el código en `exc.code`.
+
 ## [1.1.0]
 
 ### Añadido
@@ -400,6 +413,7 @@ producción todavía no se ha ejercitado.
 - `cuenta.consumo()` documenta `observadoEn` y que el único aviso fiable de haber agotado el
   cupo es un `429`: la cifra se refresca por ciclos y puede ir minutos por detrás.
 
+[1.1.1]: https://github.com/VeriBai/veribai-python-client/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/VeriBai/veribai-python-client/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/VeriBai/veribai-python-client/compare/v0.5.2...v1.0.0
 [0.5.2]: https://github.com/VeriBai/veribai-python-client/compare/v0.5.1...v0.5.2
