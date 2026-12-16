@@ -39,7 +39,8 @@ def main() -> None:
                     "descripcion": "Servicios de consultoría",
                 }
             ],
-            # Obligatorio en Álava, cuya hacienda rechaza las altas sin líneas de detalle.
+            # Obligatorio en Álava y Gipuzkoa, cuyas haciendas rechazan las altas sin líneas
+            # de detalle; opcional en Bizkaia. Recomendamos enviarlas siempre.
             "lineas": [
                 {
                     "descripcion": "Servicios de consultoría",
