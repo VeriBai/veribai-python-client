@@ -43,8 +43,11 @@ class TicketbaiRecurso(Recurso):
         identity was returned and nothing was signed again. A new invoice has no
         ``yaExistente``.
 
-        Note ``lineas`` is **required for Araba**, whose hacienda rejects altas
-        without detail lines, and optional elsewhere. When you do send it, every
+        Note ``lineas`` is **required for Araba and Gipuzkoa**, whose haciendas
+        reject altas without detail lines, and optional for Bizkaia; we recommend
+        always sending it. In those two provinces a missing, ``None``, empty or
+        non-list ``lineas`` is a ``400 VALIDATION_ERROR``, here and in
+        :meth:`subsanar`, and nothing is signed. When you do send it, every
         line needs ``descripcion``, ``importeUnitario`` and ``importeTotal`` in
         every province; ``cantidad`` (default ``"1"``) and ``descuento`` are
         optional. All four amounts take up to 12 integer digits and 8 decimals,

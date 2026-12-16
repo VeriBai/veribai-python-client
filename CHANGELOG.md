@@ -6,6 +6,18 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es/1.1.0/), y el 
 
 Desde la `1.0.0`, un cambio incompatible solo llega con una versión mayor.
 
+## [1.2.1]
+
+### Documentación
+
+- **`lineas` en `ticketbai.crear` y `ticketbai.subsanar`**: es obligatorio en Araba **y en
+  Gipuzkoa**, cuyas haciendas rechazan las facturas sin líneas de detalle (la documentación
+  decía que solo en Araba), y opcional en Bizkaia. Recomendamos enviarlas siempre.
+- **`400 VALIDATION_ERROR` sin `lineas` en Gipuzkoa**: como ya ocurría en Araba, `crear` y
+  `subsanar` responden `400 VALIDATION_ERROR` cuando la provincia es Gipuzkoa y `lineas`
+  falta, es `null`, está vacío o no es una lista, sin firmar nada. Llega como
+  `ValidationError`. El cliente no cambia ni valida esta regla: la aplica la API.
+
 ## [1.2.0]
 
 ### Añadido
@@ -427,6 +439,7 @@ producción todavía no se ha ejercitado.
 - `cuenta.consumo()` documenta `observadoEn` y que el único aviso fiable de haber agotado el
   cupo es un `429`: la cifra se refresca por ciclos y puede ir minutos por detrás.
 
+[1.2.1]: https://github.com/VeriBai/veribai-python-client/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/VeriBai/veribai-python-client/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/VeriBai/veribai-python-client/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/VeriBai/veribai-python-client/compare/v1.0.0...v1.1.0
