@@ -107,6 +107,12 @@ class TicketbaiRecurso(Recurso):
         An already-registered or in-flight cancellation replays with ``200`` and
         ``yaAnulada: true``, the same rule as VeriFactu.
 
+        The response carries ``idRegistro``, the id of the anulación's record:
+        pass it to ``client.registros.obtener(id_registro, nif_emisor=...,
+        id_factura=...)`` to read the foral verdict. On a replay it is the
+        existing anulación's. ``idAnulacion`` is deprecated: it holds the same
+        value, so read ``idRegistro``.
+
         An invoice with rectificativas cannot be cancelled until they are:
         ``409 INVOICE_HAS_RECTIFICATIVAS`` (a :class:`~veribai.errors.ConflictError`),
         with ``idFactura``, ``numSerieFactura``, ``serie``, ``numero``,

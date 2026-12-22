@@ -6,6 +6,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es/1.1.0/), y el 
 
 Desde la `1.0.0`, un cambio incompatible solo llega con una versión mayor.
 
+## [Sin publicar]
+
+### Documentación
+
+- **`idRegistro` en `ticketbai.anular` y `verifactu.anular`**: los docstrings nombran el id del
+  registro de anulación que devuelve la API, el que recibe `registros.obtener`; en TicketBAI, la
+  API marca `idAnulacion` como obsoleto (mismo valor: lee `idRegistro`).
+
 ## [1.2.1]
 
 ### Documentación

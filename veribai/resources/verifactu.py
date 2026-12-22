@@ -109,7 +109,9 @@ class VerifactuRecurso(Recurso):
         ``facturaAnulada.nombreEmisor``.
 
         The response is an envelope: the record is under ``data``, including
-        ``numSerieFactura``, ``serie`` and ``numero``.
+        ``numSerieFactura``, ``serie``, ``numero`` and ``idRegistro``, the id of
+        the anulación's record: pass it to ``client.registros.obtener(id_registro,
+        nif_emisor=..., id_factura=...)`` to read AEAT's verdict.
 
         A repeat is a retry, not a second cancellation: whatever state the
         existing anulación is in, it answers ``200`` with **that** anulación
