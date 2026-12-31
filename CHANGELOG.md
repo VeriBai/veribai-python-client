@@ -6,6 +6,51 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es/1.1.0/), y el 
 
 Desde la `1.0.0`, un cambio incompatible solo llega con una versión mayor.
 
+## [Sin publicar]
+
+## [1.3.0]
+
+### Añadido
+
+- **Paginación en `clientes` y `webhooks`**: `listar` acepta `limite` y `cursor`, y el nuevo
+  `iterar` recorre todas las páginas. La API devuelve 20 elementos por página si no se pide
+  otra cosa (máximo 100), así que `listar()` a secas solo traía los 20 primeros, aunque la
+  documentación decía que los traía todos. `listar` sigue devolviendo un diccionario.
+- **`SubmissionInProgressConflictError`** para el `409 SUBMISSION_IN_PROGRESS` de
+  `ticketbai.subsanar`. Es un `ConflictError`, como cualquier otro `409`, y también un
+  `SubmissionInProgressError`, la excepción que se lanzaba hasta ahora: el código que ya la
+  capturaba sigue funcionando.
+
+### Corregido
+
+- **`500 XML_PERSIST_ERROR` al anular en TicketBAI**: el cliente lo trataba como no
+  reintentable. En `anular` no queda nada registrado ni encadenado, así que ahora
+  `XmlPersistError.reintentable` vale `True` y se reintenta solo. En `crear` sigue sin
+  reintentarse: la factura ya está firmada y encadenada.
+
+### Documentación
+
+- **`representacion.firmar` no registra la firma**: devuelve el PDF firmado, que hay que enviar
+  a `verificar`. `generar` devuelve el PDF en `pdfBase64`, no una URL.
+- **Webhooks**: una entrega tiene 3 intentos y después se pierde; `factura.registrada` llega una
+  vez por factura; una anulación rechazada llega como `factura.rechazada`; y
+  `vincular_clientes` responde `200` aunque algún NIF no se vincule (lee `errores`).
+- **`ticketbai.subsanar`** solo corrige facturas rechazadas, y **`ticketbai.anular`** no se
+  encadena. En los dos sistemas, `anular` exige que la factura esté registrada.
+- **`facturas.esperar_verdicto`** no sirve para la subsanación de una factura ya registrada:
+  devuelve el veredicto anterior.
+- **`clientes.modificar`** ignora `hacienda` sin dar error (se decía que respondía `409`), y se
+  completan los códigos `409` de `crear`, `cambiar_estado` y `promover`.
+- **Firma online**: disponible para todas las cuentas; `cancelar_firma` solo cierra la sesión
+  con la clave de LIVE.
+- **`dispositivos.solicitar_activacion`**: cada llamada envía un aviso nuevo.
+- Se precisan el alcance del `402`, las fechas de `facturas.listar`, `idTbai`,
+  `documentoDisponible`, y qué llamadas se reintentan tras un error de red.
+- Los ejemplos usan `B00000000` como emisor y `B11111119` como destinatario.
+- **`idRegistro` en `ticketbai.anular` y `verifactu.anular`**: los docstrings nombran el id del
+  registro de anulación que devuelve la API, el que recibe `registros.obtener`; en TicketBAI, la
+  API marca `idAnulacion` como obsoleto (mismo valor: lee `idRegistro`).
+
 ## [1.2.1]
 
 ### Documentación
@@ -439,6 +484,7 @@ producción todavía no se ha ejercitado.
 - `cuenta.consumo()` documenta `observadoEn` y que el único aviso fiable de haber agotado el
   cupo es un `429`: la cifra se refresca por ciclos y puede ir minutos por detrás.
 
+[1.3.0]: https://github.com/VeriBai/veribai-python-client/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/VeriBai/veribai-python-client/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/VeriBai/veribai-python-client/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/VeriBai/veribai-python-client/compare/v1.1.0...v1.1.1

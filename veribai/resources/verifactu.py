@@ -52,7 +52,7 @@ class VerifactuRecurso(Recurso):
 
             respuesta = client.verifactu.crear({
                 "version": "1.0",
-                "emisor": {"nif": "B12345674", "nombre": "Ejemplo SL"},
+                "emisor": {"nif": "B00000000", "nombre": "Ejemplo SL"},
                 "cabecera": {
                     "serie": "A",
                     "numero": "1",
@@ -60,7 +60,7 @@ class VerifactuRecurso(Recurso):
                     "tipoFactura": "F1",
                     "descripcion": "Servicios de consultoría",
                 },
-                "destinatario": {"nif": "B00000000", "nombre": "CLIENTE, SL"},
+                "destinatario": {"nif": "B11111119", "nombre": "CLIENTE, SL"},
                 "detalleDesglose": [{
                     "claveRegimen": "01",
                     "calificacionOperacion": "S1",
@@ -99,8 +99,11 @@ class VerifactuRecurso(Recurso):
         ``sinRegistroPrevio`` says the invoice being cancelled was never reported
         to AEAT, the onboarding case, where you void a pre-VeriFactu invoice and
         keep the hash chain coherent. Getting it the wrong way round is its own
-        409: ``INVOICE_NOT_FOUND`` when it is ``false`` but nothing is on record,
-        ``INVOICE_EXISTS`` when it is ``true`` but the invoice *is* on record.
+        409: ``INVOICE_NOT_FOUND`` when it is ``false`` but the invoice is not
+        registered, ``INVOICE_EXISTS`` when it is ``true`` but the invoice *is* on
+        record. ``INVOICE_NOT_FOUND`` is also the answer while the alta is still in
+        flight, or when AEAT rejected it: wait for the verdict, and do not switch
+        ``sinRegistroPrevio`` to ``true`` to get past it.
 
         ``nombreEmisor`` (optional, max 120) goes in ``facturaAnulada``. VeriBai
         fills it from the alta when it holds one; for an invoice it never saw
@@ -109,7 +112,9 @@ class VerifactuRecurso(Recurso):
         ``facturaAnulada.nombreEmisor``.
 
         The response is an envelope: the record is under ``data``, including
-        ``numSerieFactura``, ``serie`` and ``numero``.
+        ``numSerieFactura``, ``serie``, ``numero`` and ``idRegistro``, the id of
+        the anulación's record: pass it to ``client.registros.obtener(id_registro,
+        nif_emisor=..., id_factura=...)`` to read AEAT's verdict.
 
         A repeat is a retry, not a second cancellation: whatever state the
         existing anulación is in, it answers ``200`` with **that** anulación
@@ -127,7 +132,7 @@ class VerifactuRecurso(Recurso):
             client.verifactu.anular({
                 "version": "1.0",
                 "facturaAnulada": {
-                    "nifEmisor": "B12345674",
+                    "nifEmisor": "B00000000",
                     "serie": "A",
                     "numero": "1",
                     "fechaExpedicion": date(2026, 9, 15),
@@ -139,7 +144,7 @@ class VerifactuRecurso(Recurso):
                 "version": "1.0",
                 "sinRegistroPrevio": True,
                 "facturaAnulada": {
-                    "nifEmisor": "B12345674",
+                    "nifEmisor": "B00000000",
                     "nombreEmisor": "EMPRESA EJEMPLO SL",
                     "serie": "A",
                     "numero": "0",

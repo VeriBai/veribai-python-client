@@ -2,7 +2,8 @@
 
 Every list endpoint uses the same three names (``limite`` in, ``proximaPagina``
 out, ``cursor`` back in) so one helper covers them all. ``proximaPagina`` is
-``null`` on the last page.
+``null`` on the last page, and absent on the last page of ``/v1/clientes`` and
+``/v1/webhooks``.
 
 **The cursor is an opaque token: pass it back unmodified, and never build one.**
 Its format is not part of the API contract and has already changed once: it was

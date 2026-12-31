@@ -278,6 +278,24 @@ class TestRespuestasDeError:
         assert r.datos == {"idFactura": "F1"}
 
     @responses.activate
+    def test_xml_persist_error_de_anular_se_reintenta(self, sin_dormir):
+        # An ordinary cancellation leaves nothing behind either, but its message does
+        # not say "Reintente", so a heuristic built on that word alone gave up here.
+        url = f"{SANDBOX}/v1/ticketbai/anular"
+        responses.add(
+            responses.POST,
+            url,
+            json=error("XML_PERSIST_ERROR", "Error al guardar el XML firmado de la anulación."),
+            status=500,
+        )
+        responses.add(responses.POST, url, json={"idFactura": "F1"}, status=200)
+        r = transporte(sin_dormir).request(
+            "POST", SANDBOX, "/v1/ticketbai/anular", json={}, idempotente=True
+        )
+        assert r.datos == {"idFactura": "F1"}
+        assert len(responses.calls) == 2
+
+    @responses.activate
     def test_xml_persist_error_de_crear_no_se_reintenta(self, sin_dormir):
         # Same code, opposite meaning. On `crear` the invoice IS signed and the
         # chain link IS sealed; retrying answers 409 INVOICE_SIGNING_IN_FLIGHT for
@@ -389,6 +407,7 @@ class TestMapeoDeErrores:
             (402, "PAYMENT_REQUIRED", errors.PaymentRequiredError),
             (404, "NOT_FOUND", errors.NotFoundError),
             (404, "SUBMISSION_IN_PROGRESS", errors.SubmissionInProgressError),
+            (409, "SUBMISSION_IN_PROGRESS", errors.SubmissionInProgressConflictError),
             (409, "INVOICE_IDENTITY_CONFLICT", errors.IdentityConflictError),
             (409, "ALREADY_CANCELLED", errors.AlreadyCancelledError),
             (409, "MACHINE_NOT_REGISTERED", errors.ShardingConflictError),
@@ -410,6 +429,17 @@ class TestMapeoDeErrores:
     )
     def test_clase_por_status_y_codigo(self, status, code, clase):
         assert errors.error_class(status, code) is clase
+
+    def test_submission_in_progress_409_es_un_conflicto_y_sigue_siendo_la_clase_anterior(self):
+        # Every other 409 is a ConflictError, so `except ConflictError` around
+        # `subsanar` must catch this one. Code written before 1.3.0 caught it as
+        # SubmissionInProgressError, and that must keep working.
+        clase = errors.error_class(409, "SUBMISSION_IN_PROGRESS")
+        assert issubclass(clase, errors.ConflictError)
+        assert issubclass(clase, errors.SubmissionInProgressError)
+        assert not issubclass(
+            errors.error_class(404, "SUBMISSION_IN_PROGRESS"), errors.ConflictError
+        )
 
     def test_el_mensaje_lleva_status_y_codigo(self):
         exc = errors.APIError(409, "ALREADY_CANCELLED", "ya anulada")

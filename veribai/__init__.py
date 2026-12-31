@@ -16,7 +16,7 @@ at volume, from a webhook.
     client = veribai.Client(api_key="...", environment="test")   # sandbox
     respuesta = client.verifactu.crear(factura)
     verdicto = client.facturas.esperar_verdicto(
-        respuesta["idFactura"], nif_emisor="B12345674"
+        respuesta["idFactura"], nif_emisor="B00000000"
     )
     if verdicto.rechazada:
         ...                                          # not filed; correct and resubmit
@@ -66,6 +66,7 @@ from .errors import (
     ShardingUnavailableError,
     SignatureVerificationError,
     SigningInFlightError,
+    SubmissionInProgressConflictError,
     SubmissionInProgressError,
     TimeoutError,
     TransportError,
@@ -118,6 +119,7 @@ __all__ = [
     "NotFoundError",
     "SubmissionInProgressError",
     "ConflictError",
+    "SubmissionInProgressConflictError",
     "IdentityConflictError",
     "SigningInFlightError",
     "AlreadyCancelledError",

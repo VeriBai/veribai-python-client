@@ -7,11 +7,19 @@ produces a different byte string and a signature that will never match.
 
 Delivery is **at-least-once**, and duplicates are normal rather than
 exceptional: an endpoint that answers after the 10-second timeout is scored as
-failed and retried, up to 3 attempts, then a dead-letter queue; 20 consecutive
-failures suspend the webhook. Every retry carries a byte-identical body and the
-same ``idEntrega``, which is a deterministic UUIDv5 of (webhook, invoice, event)
-and never random. So ``idEntrega`` is a sound deduplication key, and the only one
-you need.
+failed and retried. Every retry carries a byte-identical body and the same
+``idEntrega``, which is deterministic and never random: a UUIDv5 of the webhook,
+the invoice and the event, plus the record for a rejection, a cancellation or an
+acceptance with errors. So ``idEntrega`` is a sound deduplication key, and the only
+one you need.
+
+**A delivery can be lost.** There are 3 attempts, about 60 seconds apart, and then
+the event is not sent again. 20 consecutive failures suspend the webhook, and what
+happens while it is suspended or inactive is not sent later either. Recover it with
+:meth:`~veribai.resources.registros.RegistrosRecurso.cambios_desde`.
+
+Events can arrive in any order, also those of one invoice: use ``timestamp`` and the
+invoice's own state, not the order of arrival.
 
 Typical use, framework-agnostic::
 
@@ -144,12 +152,22 @@ class Entrega:
 
     @property
     def registrada(self) -> bool:
-        """The authority accepted the invoice."""
+        """The authority accepted the invoice **for the first time**.
+
+        Sent once per invoice. When a subsanación of an invoice that is already
+        registered is accepted, no event is sent: read its verdict with
+        :meth:`~veribai.resources.facturas.FacturasRecurso.obtener`.
+        """
         return self.evento == "factura.registrada"
 
     @property
     def rechazada(self) -> bool:
         """The authority REJECTED the record terminally: it is **not** filed.
+
+        Read ``datos["tipoRegistro"]`` before you mark the invoice as rejected. With
+        ``"anulacion"`` it is a **cancellation** that was rejected, and the invoice is
+        still registered. ``tipoFactura``, ``importeTotal`` and ``cuotaTotal`` are
+        then empty strings, as they are on :attr:`anulada`.
 
         Invoices only: a refused signing is :attr:`representacion_rechazada`.
 

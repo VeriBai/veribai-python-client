@@ -22,12 +22,15 @@ class CuentaRecurso(Recurso):
 
         ``estadoCuenta`` is ``activa``, ``prueba``, ``pago_pendiente``,
         ``suspendida``, ``cancelada`` or ``desconocido``. **``pago_pendiente`` is a
-        grace window, not an outage**: it is the week after a failed payment, during
+        grace window, not an outage**: it is the period after a failed payment, during
         which invoicing keeps working and ``facturacionActiva`` stays ``True``. Warn
-        on it, do not halt on it. It turns into ``suspendida`` if the debt is not
-        settled, and only then do mutating calls answer ``402``; reads and evidence
-        never block in any state. ``desconocido`` means the billing state could not
-        be read, not that something is wrong with the account.
+        on it, do not halt on it. Only what adds to the bill is refused, with
+        ``409 PAYMENT_PENDING``: a new client in LIVE, or a new «Firma online» session.
+        It turns into ``suspendida`` if the debt is not settled, and only then do
+        mutating calls answer ``402`` (and with them ``nif.validar`` and
+        ``representacion.generar``); the other reads never block. ``desconocido``
+        means the billing state could not be read, not that something is wrong with
+        the account.
 
         ``facturacionActiva`` covers billing only. On LIVE an alta has a second,
         per-emisor gate (the representation mandate must be signed) which this

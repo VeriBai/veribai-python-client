@@ -170,7 +170,13 @@ class UnknownRouteError(APIError):
 
 
 class PaymentRequiredError(APIError):
-    """402: the organisation's billing is suspended. Mutating routes only."""
+    """402: the account is ``suspendida`` for billing.
+
+    Every mutating route answers it, with a TEST key too, and also the ones that
+    reduce what you use: deactivating a client, deleting a webhook, cancelling a
+    signing. So do ``nif.validar`` and ``representacion.generar``. The other reads
+    keep working.
+    """
 
 
 class ForbiddenError(APIError):
@@ -202,6 +208,18 @@ class SubmissionInProgressError(NotFoundError):
 
 class ConflictError(APIError):
     """409: the request is well-formed but conflicts with current state."""
+
+
+class SubmissionInProgressConflictError(SubmissionInProgressError, ConflictError):
+    """409 ``SUBMISSION_IN_PROGRESS`` on ``ticketbai.subsanar``.
+
+    The original alta has no verdict yet, so there is nothing to correct. Nothing
+    was signed. Wait for the verdict, and correct only if it is a rejection; do not
+    resend in a loop.
+
+    It is a :class:`ConflictError`, like every 409. It is also a
+    :class:`SubmissionInProgressError`, the class this case raised before 1.3.0.
+    """
 
 
 class IdentityConflictError(ConflictError):
@@ -341,9 +359,10 @@ class XmlPersistError(ServerError):
     **One code, two very different situations, and only the message separates
     them**, so this class reads the message so you do not have to:
 
-    * on ``subsanar`` / ``anular`` (the ZUZENDU corrected-document paths) nothing
-      was signed, sealed or enqueued. The identical retry is safe and is the right
-      action; :attr:`reintentable` is ``True`` and the client retries it for you;
+    * on ``anular``, and on the Gipuzkoa ZUZENDU corrections of ``subsanar`` and
+      ``anular``, nothing was recorded, chained or enqueued. The identical retry is
+      safe and is the right action; :attr:`reintentable` is ``True`` and the client
+      retries it for you;
     * on ``crear`` the invoice **was** signed and **the hash chain link is sealed**.
       The signature now exists only in the chain row. Retrying does not fix it:
       it answers ``409 INVOICE_SIGNING_IN_FLIGHT`` indefinitely, and the account
@@ -355,21 +374,27 @@ class XmlPersistError(ServerError):
     the codes themselves.
     """
 
-    #: The API's own wording for the recoverable variant.
-    _MARCA_REINTENTABLE = "reintente"
+    #: The API's own wording for the recoverable variants: the ZUZENDU corrections
+    #: say "Reintente"; an ordinary cancellation says "Error al guardar el XML
+    #: firmado de la anulación." and nothing else.
+    _MARCAS_REINTENTABLES = ("reintente", "xml firmado de la anulación")
 
     @property
     def reintentable(self) -> bool:
         """Whether an identical retry can help. See the class docstring."""
-        return self._MARCA_REINTENTABLE in (self.message or "").lower()
+        mensaje = (self.message or "").lower()
+        return any(marca in mensaje for marca in self._MARCAS_REINTENTABLES)
 
 
 # --------------------------------------------------------------------------
 # Mapping
 # --------------------------------------------------------------------------
 
-#: Codes on a 500 the API documents as retry-safe: the record was rolled back or
-#: never written, so the identical request can be sent again.
+#: Codes on a 500 the API documents as retry-safe: the identical request can be
+#: sent again. That does not mean nothing was left behind. A signed TicketBAI
+#: document stays signed after ``ENQUEUE_ERROR``, and an invoice does after
+#: ``RECORD_PERSIST_ERROR`` too: the identical retry picks that document up instead
+#: of signing another. A retry with a different body would not.
 RETRY_SAFE_500_CODES = frozenset(
     {
         "RECORD_PERSIST_ERROR",
@@ -433,6 +458,8 @@ _STATUS_MAP: Dict[int, type] = {
 
 def error_class(status: int, code: Optional[str]) -> type:
     """Pick the most specific exception class for a (status, code) pair."""
+    if status == 409 and code == "SUBMISSION_IN_PROGRESS":
+        return SubmissionInProgressConflictError  # the same code is a 404 on the reads
     if code and code in _CODE_MAP:
         return _CODE_MAP[code]
     if status in _STATUS_MAP:

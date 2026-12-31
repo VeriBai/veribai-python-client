@@ -38,10 +38,11 @@ class TicketbaiRecurso(Recurso):
         ``qrBase64`` already populated, and those are final and stable across
         retries, because a duplicate is replayed rather than re-signed.
 
-        Every duplicate replay, in flight or already registered, carries
-        ``yaExistente: true``, the stored ``idTbai`` and no QR: the stored
-        identity was returned and nothing was signed again. A new invoice has no
-        ``yaExistente``.
+        Every duplicate replay carries ``yaExistente: true`` and the stored identity:
+        nothing was signed again. The replay of a **registered** invoice also brings
+        ``urlValidacion`` and ``qrBase64``; the replay of one still in flight, or
+        rejected, has no ``qrBase64``. Read these keys with ``.get``. A new invoice has
+        no ``yaExistente``.
 
         Note ``lineas`` is **required for Araba and Gipuzkoa**, whose haciendas
         reject altas without detail lines, and optional for Bizkaia; we recommend
@@ -74,9 +75,16 @@ class TicketbaiRecurso(Recurso):
         )
 
     def subsanar(self, factura: Mapping[str, Any]) -> Dict[str, Any]:
-        """Correct a record (``PUT /v1/ticketbai/subsanar``).
+        """Correct a **rejected** invoice (``PUT /v1/ticketbai/subsanar``).
 
         Same flat body as :meth:`crear`, with ``subsanacion: True``.
+
+        Only a rejected invoice can be corrected this way. One that is already
+        registered is ``409 ALREADY_REGISTERED_USE_RECTIFICATIVA``: issue a
+        rectificativa or cancel it. One whose alta has no answer yet is
+        ``409 SUBMISSION_IN_PROGRESS``
+        (:class:`~veribai.errors.SubmissionInProgressConflictError`): wait for the
+        verdict. Nothing is signed in either case.
 
         Gipuzkoa is the special case, and the difference is visible in the
         response. Where the hacienda rejected the record for its **content**, the
@@ -101,11 +109,20 @@ class TicketbaiRecurso(Recurso):
         """Cancel an invoice (``POST /v1/ticketbai/anular``).
 
         Flat body: ``nifEmisor``, ``serie``/``numero``/``fechaExpedicion`` and
-        ``provincia`` at the top level. Signed and chain-sealed at ingress like an
-        alta.
+        ``provincia`` at the top level. Signed at ingress like an alta, but **not
+        chained**: a cancellation is not a link of the hash chain.
+
+        The invoice must be registered. ``404 INVOICE_NOT_FOUND`` is also the answer
+        while its alta is still in flight, or when the hacienda rejected it.
 
         An already-registered or in-flight cancellation replays with ``200`` and
         ``yaAnulada: true``, the same rule as VeriFactu.
+
+        The response carries ``idRegistro``, the id of the anulación's record:
+        pass it to ``client.registros.obtener(id_registro, nif_emisor=...,
+        id_factura=...)`` to read the foral verdict. On a replay it is the
+        existing anulación's. ``idAnulacion`` is deprecated: it holds the same
+        value, so read ``idRegistro``.
 
         An invoice with rectificativas cannot be cancelled until they are:
         ``409 INVOICE_HAS_RECTIFICATIVAS`` (a :class:`~veribai.errors.ConflictError`),

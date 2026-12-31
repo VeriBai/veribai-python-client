@@ -34,14 +34,18 @@ class NifRecurso(Recurso):
                 call to be told the same thing.
 
         Returns:
-            ``{"resultados": [...]}``, one verdict per entry in order. Freshness is
-            ``validadoEn``; there is no cache-hit flag.
+            ``{"resultados": [...]}``, one verdict per entry in order. ``nif`` and
+            ``nombre`` come back normalised, not as you sent them: the NIF in upper
+            case without separators, the name with its spaces collapsed. Freshness
+            is ``validadoEn``; there is no cache-hit flag.
 
         Raises:
             ValueError: an entry is missing ``nif`` or ``nombre``, or the list is
                 empty.
             AeatUnavailableError: the census could not be **reached**. Its
-                ``payload`` may still carry the subset served from cache.
+                ``payload`` may still carry the subset served from cache, which is
+                not in the order you sent: match it by ``nif``.
+            PaymentRequiredError: the account is ``suspendida``.
 
         ``nombre`` is mandatory even though the AEAT ignores it for a CIF, because
         the census cache is keyed on ``(nif, nameHash)``: an entry cached under an
