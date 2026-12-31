@@ -27,7 +27,7 @@ client = veribai.Client(api_key="...", environment="test")  # sandbox
 respuesta = client.verifactu.crear(
     {
         "version": "1.0",
-        "emisor": {"nif": "B12345674", "nombre": "Ejemplo SL"},
+        "emisor": {"nif": "B00000000", "nombre": "Ejemplo SL"},
         "cabecera": {
             "serie": "A",
             "numero": "1",
@@ -35,7 +35,7 @@ respuesta = client.verifactu.crear(
             "tipoFactura": "F1",
             "descripcion": "Servicios de consultoría",
         },
-        "destinatario": {"nif": "B00000000", "nombre": "CLIENTE, SL"},
+        "destinatario": {"nif": "B11111119", "nombre": "CLIENTE, SL"},
         "detalleDesglose": [
             {
                 "claveRegimen": "01",
@@ -49,7 +49,7 @@ respuesta = client.verifactu.crear(
     }
 )
 
-verdicto = client.facturas.esperar_verdicto(respuesta["idFactura"], nif_emisor="B12345674")
+verdicto = client.facturas.esperar_verdicto(respuesta["idFactura"], nif_emisor="B00000000")
 print(verdicto.registrada, verdicto.csv_aeat)
 ```
 
@@ -129,12 +129,15 @@ vez: cada consulta cuenta para el cupo mensual, y ese cupo va **por clave API**.
 
 ## Qué te ahorras frente a usar `requests` directamente
 
-**Reintentos solo cuando son seguros.** Un `429` o un `503 SHARDING_UNAVAILABLE` indican que
-el servidor rechazó la petición *antes* de procesarla, así que siempre se pueden repetir.
-Con una conexión cortada no hay forma de saberlo: la factura puede estar ya firmada y en
-cola. Por eso los errores de red solo se reintentan en las rutas de factura, donde VeriBai
-reconoce un reenvío idéntico y devuelve el registro original en vez de crear otro. En las
-demás rutas un duplicado sería un segundo objeto real, y ahí nunca se reintenta.
+**Reintentos solo cuando son seguros.** Un `429` por exceso de velocidad o un
+`503 SHARDING_UNAVAILABLE` indican que el servidor rechazó la petición *antes* de procesarla,
+así que se repiten. Si el `429` es por cupo mensual agotado, no se reintenta. Con una conexión
+cortada no hay forma de saber qué pasó: la factura puede estar ya firmada y en cola. Por eso
+los errores de red solo se reintentan donde repetir la llamada no crea nada nuevo: en las
+rutas de factura, donde VeriBai reconoce un reenvío idéntico y devuelve el registro original;
+en las lecturas y los borrados; y en cambios como `clientes.modificar`. Crear un cliente o un
+webhook, registrar un dispositivo o firmar un documento nunca se reintenta tras un error de
+red.
 
 **Importes y fechas en el formato exacto que pide la API.** Pasa `Decimal` y `date` y el
 cliente se encarga de convertirlos. Los `float` se rechazan: en coma flotante 0.1 no es
@@ -147,10 +150,11 @@ petición**, así que hacer `json.loads` y luego `json.dumps` rompe la firma sin
 `veribai.webhooks.parse_entrega` primero verifica y después parsea, y te devuelve el
 `idEntrega` que necesitas para descartar duplicados.
 
-**Excepciones con las que puedes decidir qué hacer.** Cada error documentado tiene su propia
-excepción, con el `code` que devuelve la API. Decide según ese código y no solo por el estado
-HTTP: un `409` puede ser un conflicto de identidad en `crear`, o un límite del plan o un
-conflicto de autoemisor en `clientes/crear`.
+**Excepciones con las que puedes decidir qué hacer.** Los errores que piden una respuesta
+distinta tienen su propia excepción; el resto llega con la de su estado HTTP (`ConflictError`,
+`ValidationError`…). Todas llevan en `exc.code` el código que devuelve la API. Decide según ese
+código y no solo por el estado HTTP: un `409` puede ser un conflicto de identidad en `crear`, o
+un límite del plan o un conflicto de autoemisor en `clientes/crear`.
 
 Lo que este paquete **no** hace, a propósito, es repetir las reglas de validación fiscal.
 Las definen cuatro administraciones tributarias y van cambiando; un cliente que validara en
@@ -225,14 +229,23 @@ la API (en español), así que lo que leas en la
 | `client.registros` | `listar` · `iterar` · `cambios_desde` · `obtener` |
 | `client.cuenta` | `obtener` · `consumo` |
 | `client.nif` | `validar` |
-| `client.clientes` | `listar` · `asientos` · `crear` · `obtener` · `modificar` · `promover` · `cambiar_estado` · `activar` · `desactivar` |
+| `client.clientes` | `listar` · `iterar` · `asientos` · `crear` · `obtener` · `modificar` · `promover` · `cambiar_estado` · `activar` · `desactivar` |
 | `client.dispositivos` | `listar` · `registrar` · `dar_de_baja` · `promover` · `solicitar_activacion` · `reservar_series_centralizadas` · `liberar_serie_centralizada` |
 | `client.representacion` | `generar` · `firmar` · `verificar` · `firmar_identidad` · `estado` · `cancelar_firma` |
-| `client.webhooks` | `listar` · `crear` · `obtener` · `modificar` · `eliminar` · `listar_clientes` · `vincular_clientes` · `desvincular_cliente` |
+| `client.webhooks` | `listar` · `iterar` · `crear` · `obtener` · `modificar` · `eliminar` · `listar_clientes` · `vincular_clientes` · `desvincular_cliente` |
 | `client.cumplimiento` | `declaracion_responsable` |
 
-Las rutas de facturación sin API (`/v1/documentos/*`) y las del EET checo (`/v1/eet/*`) no
-tienen método en esta versión. Si las necesitas, llámalas con `requests` y la misma clave: la
+`clientes.listar` y `webhooks.listar` devuelven **una página**: 20 elementos, o los que pidas
+con `limite` (máximo 100). Para leerlos todos usa `iterar`:
+
+```python
+for cliente in client.clientes.iterar(limite=100):
+    print(cliente["nif"], cliente["nombre"])
+```
+
+Las rutas de facturación sin API (`/v1/documentos/*`), las de los documentos de un registro
+(`/v1/registros/{idRegistro}/xml` y `/respuesta`) y las del EET checo (`/v1/eet/*`) no tienen
+método en esta versión. Si las necesitas, llámalas con `requests` y la misma clave: la
 documentación de la API describe cada una.
 
 Las respuestas se devuelven como diccionarios con el JSON ya decodificado. Lo hemos
@@ -240,6 +253,20 @@ decidido así porque la API va incorporando campos nuevos (hace poco se añadier
 misma semana), y con modelos cerrados cada campo nuevo obligaría a actualizar el cliente.
 Solo usamos objetos tipados donde leer mal un campo puede salir caro: `Verdicto`, `Pagina` y
 `webhooks.Entrega`.
+
+### Firma con certificado
+
+`firmar` no registra nada: devuelve el PDF firmado, y hay que enviarlo a `verificar`. Si el
+cliente prefiere no compartir su certificado, puede firmar el PDF en su equipo; el paso de
+`verificar` es el mismo.
+
+```python
+documento = client.representacion.generar(nif)
+firmado = client.representacion.firmar(
+    nif, pdf=documento["pdfBase64"], certificado=p12, password=clave
+)
+client.representacion.verificar(nif, pdf_firmado=firmado["pdfFirmado"])
+```
 
 ### Firma online (DNI y selfie)
 
@@ -263,12 +290,15 @@ estado["sesionIdentidad"]["estado"]  # abierta · completada · rechazada · cad
   activado, que es cuando hay una tarjeta a la que cargarlo. No hay versión de sandbox: con
   una clave de TEST la API responde `409 PRODUCTION_REQUIRED`.
 - **Un enlace por cliente.** Mientras la sesión siga abierta, volver a llamar devuelve la
-  misma (`yaExistente`). Para invalidar el enlace antes de que caduque, `cancelar_firma`.
+  misma (`yaExistente`). Para invalidar el enlace antes de que caduque, `cancelar_firma` con
+  la clave de LIVE. Si la sesión acaba rechazada o caduca, llama también a `cancelar_firma`
+  antes de modificar los datos del cliente: hasta entonces la API responde
+  `409 SIGNING_IN_PROGRESS`.
 - **El código de la firma llega por SMS** al móvil del firmante. `canal` es opcional: `"sms"`
   es su único valor y el que se usa por defecto; con cualquier otro la API responde
   `400 VALIDATION_ERROR` sin abrir nada.
-- La cuenta tiene que tener activada la firma online (`403 IDENTITY_SIGNING_NOT_ENABLED`) y
-  el cliente debe ser un autónomo (`400 IDENTITY_SIGNING_ONLY_AUTONOMOS`).
+- Está disponible para todas las cuentas. El cliente debe ser un autónomo
+  (`400 IDENTITY_SIGNING_ONLY_AUTONOMOS`).
 - Si la cuenta tiene un pago pendiente no se abre ninguna sesión nueva
   (`409 PAYMENT_PENDING`); una sesión ya abierta se sigue devolviendo con su enlace.
 
@@ -287,7 +317,9 @@ wh = client.webhooks.crear(
     url="https://ejemplo.com/veribai",  # https y host público, obligatorio
     secreto=os.environ["VERIBAI_WEBHOOK_SECRET"],
 )
-client.webhooks.vincular_clientes(wh["webhook"]["idWebhook"], ["B12345674"])
+vinculo = client.webhooks.vincular_clientes(wh["webhook"]["idWebhook"], ["B00000000"])
+if vinculo.get("errores"):  # responde 200 aunque algún NIF no se haya vinculado
+    print(vinculo["errores"])
 ```
 
 Para recibirlos (el ejemplo usa Flask, pero en cualquier framework se hace igual):
@@ -314,9 +346,23 @@ def recibir():
 ```
 
 Cada evento se entrega **al menos una vez**, así que recibir duplicados es normal. Los
-reintentos llevan exactamente el mismo cuerpo y el mismo `idEntrega`, un UUIDv5 que se
-calcula a partir del webhook, la factura y el evento (nunca es aleatorio), así que puedes
-usarlo con total seguridad para descartar duplicados.
+reintentos llevan exactamente el mismo cuerpo y el mismo `idEntrega`, un UUIDv5 que nunca es
+aleatorio, así que puedes usarlo con total seguridad para descartar duplicados. Se calcula a
+partir del webhook, la factura y el evento, y también del registro en los rechazos, las
+anulaciones y las aceptaciones con errores.
+
+**Una entrega se puede perder.** Hay 3 intentos, separados unos 60 segundos, y después el
+evento no se vuelve a enviar. Tampoco se envía más tarde lo que ocurre mientras el webhook está
+suspendido o inactivo. Para recuperarlo, usa `client.registros.cambios_desde(...)`. El orden de
+llegada no está garantizado: guíate por `entrega.timestamp`.
+
+**`factura.registrada` llega una vez por factura**, con su primera aceptación. Si la
+administración acepta la subsanación de una factura que ya estaba registrada, no se envía
+ningún evento: lee el resultado con `client.facturas.obtener(...)`, en `registros`.
+
+**Una anulación rechazada llega como `factura.rechazada`**, con
+`entrega.datos["tipoRegistro"] == "anulacion"`. La factura sigue registrada: no la marques como
+rechazada.
 
 Además de los eventos `factura.*`, un webhook recibe `representacion.firmada`,
 `representacion.en_revision` y `representacion.rechazada` cuando cambia el documento de
@@ -356,7 +402,8 @@ except veribai.IdentityConflictError as exc:
 except veribai.ValidationError as exc:
     print(exc.errors)  # un mensaje por campo, con los códigos de regla de la AEAT
 except veribai.RateLimitError as exc:
-    print(exc.retry_after)  # llega aquí después de agotar los reintentos
+    # llega aquí tras agotar los reintentos, o al momento si se acabó el cupo mensual
+    print(exc.cuota_agotada, exc.retry_after)
 except veribai.APIError as exc:
     print(exc.status, exc.code, exc.request_id)
 ```

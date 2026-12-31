@@ -57,6 +57,8 @@ class DispositivosRecurso(Recurso):
         ``id_maquina`` is at most 64 characters of ``[A-Za-z0-9._-]``. Re-registering
         an id that was retired resumes the **same chain** and keeps its AEAT
         installation number, which is why ids are never recycled between machines.
+        It also writes ``etiqueta`` over the old one: send it again, or it is left
+        empty.
 
         An id that is currently active answers ``409 MACHINE_ALREADY_REGISTERED``;
         an account that has not contracted the feature answers
@@ -83,7 +85,8 @@ class DispositivosRecurso(Recurso):
         Copies id and ``etiqueta`` only, and deliberately nothing else: the AEAT
         installation number and the queue lane are per-environment identities that
         LIVE mints at its first real invoice, and serie claims are formed by real
-        invoices rather than declared. Idempotent.
+        invoices rather than declared. Idempotent. A device retired on LIVE is
+        reported in ``omitidos`` as ``ya_registrado``, not revived.
 
         The client must already exist on LIVE (``409 CLIENT_NOT_IN_LIVE``).
         """
@@ -104,10 +107,10 @@ class DispositivosRecurso(Recurso):
 
         This is the customer half of the activation protocol: it records the
         request on the shared registry, where it is a precondition staff check
-        before flipping the account to ``activa``, and raises one ops alert.
+        before flipping the account to ``activa``, and alerts them.
 
-        Idempotent, and deliberately so: the **first** request stands, so pressing
-        it again never resets the clock the operator is reading.
+        The **first** request stands, so calling again never resets the clock the
+        operator is reading. But **every call sends staff a new alert**: call it once.
 
         Only valid while the phase is ``preparacion`` (else ``409 NOT_IN_PREPARATION``).
         """

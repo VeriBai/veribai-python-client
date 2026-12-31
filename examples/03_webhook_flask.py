@@ -40,6 +40,10 @@ def recibir() -> tuple[str, int]:
 
     if entrega.registrada:
         print(f"registrada {entrega.id_factura} ({entrega.sistema_fiscal})")
+    elif entrega.rechazada and entrega.datos.get("tipoRegistro") == "anulacion":
+        # Lo rechazado es la anulación: la factura sigue registrada.
+        motivo = entrega.motivo_rechazo
+        print(f"anulación RECHAZADA {entrega.id_factura}: [{motivo.codigo}] {motivo.descripcion}")
     elif entrega.rechazada:
         # NO presentada. La obligación de presentarla sigue siendo del obligado tributario,
         # y por eso este evento no se puede excluir de una suscripción.

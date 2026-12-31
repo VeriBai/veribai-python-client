@@ -33,7 +33,7 @@ class TestListado:
             f"{SANDBOX}/v1/facturas",
             json={"facturas": [{"idFactura": "A"}, {"idFactura": "B"}], "proximaPagina": None},
         )
-        pagina = client.facturas.listar("B12345674")
+        pagina = client.facturas.listar("B00000000")
         assert len(pagina) == 2
         assert pagina.total_en_pagina == 2
         assert pagina.hay_mas is False
@@ -42,11 +42,11 @@ class TestListado:
     def test_filtros_van_en_la_query(self, client, mock_http):
         mock_http.add(mock_http.GET, f"{SANDBOX}/v1/facturas", json={"facturas": []})
         client.facturas.listar(
-            "B12345674", estado="registrada", sistema_fiscal="verifactu", limite=50
+            "B00000000", estado="registrada", sistema_fiscal="verifactu", limite=50
         )
         query = mock_http.calls[0].request.params
         assert query == {
-            "nifEmisor": "B12345674",
+            "nifEmisor": "B00000000",
             "estado": "registrada",
             "sistemaFiscal": "verifactu",
             "limite": "50",
@@ -54,8 +54,8 @@ class TestListado:
 
     def test_los_filtros_no_enviados_no_aparecen(self, client, mock_http):
         mock_http.add(mock_http.GET, f"{SANDBOX}/v1/facturas", json={"facturas": []})
-        client.facturas.listar("B12345674")
-        assert mock_http.calls[0].request.params == {"nifEmisor": "B12345674"}
+        client.facturas.listar("B00000000")
+        assert mock_http.calls[0].request.params == {"nifEmisor": "B00000000"}
 
     def test_iterar_recorre_las_paginas(self, client, mock_http):
         mock_http.add(
@@ -68,7 +68,7 @@ class TestListado:
             f"{SANDBOX}/v1/facturas",
             json={"facturas": [{"idFactura": "B"}], "proximaPagina": None},
         )
-        assert [f["idFactura"] for f in client.facturas.iterar("B12345674")] == ["A", "B"]
+        assert [f["idFactura"] for f in client.facturas.iterar("B00000000")] == ["A", "B"]
         assert mock_http.calls[1].request.params["cursor"] == "c1"
 
     def test_un_cursor_que_se_repite_no_da_vueltas_para_siempre(self, client, mock_http):
@@ -79,7 +79,7 @@ class TestListado:
                 f"{SANDBOX}/v1/facturas",
                 json={"facturas": [{"idFactura": "A"}], "proximaPagina": "siempre-el-mismo"},
             )
-        assert len(list(client.facturas.iterar("B12345674"))) == 2
+        assert len(list(client.facturas.iterar("B00000000"))) == 2
 
     def test_max_paginas(self, client, mock_http):
         for _ in range(3):
@@ -88,7 +88,7 @@ class TestListado:
                 f"{SANDBOX}/v1/facturas",
                 json={"facturas": [{"idFactura": "A"}], "proximaPagina": "c"},
             )
-        assert len(list(client.facturas.iterar("B12345674", max_paginas=2))) == 2
+        assert len(list(client.facturas.iterar("B00000000", max_paginas=2))) == 2
 
 
 class TestDetalle:

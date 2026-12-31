@@ -10,9 +10,12 @@ exhausted monthly quota is refused just as cleanly as a burst throttle and will
 still be exhausted four attempts later, so only the throttle is retried.
 A dropped connection proves nothing:
 the invoice may already be signed, chained and queued. Therefore network errors
-are retried **only** on routes VeriBai makes idempotent by identity: the invoice
-routes, where an identical resubmission replays the original record with ``200``
-rather than creating a second one.
+are retried **only** where repeating the call cannot create a second object:
+
+* the invoice routes, which VeriBai makes idempotent by identity: an identical
+  resubmission replays the original record with ``200``;
+* reads, deletions, and the management calls that end in the same state however
+  often they run (editing a client or a webhook, copying a client to LIVE).
 
 That is also why this client does not invent an idempotency key: the
 idempotency is the API's, keyed on (serie, número, fechaExpedicion), and it is
@@ -20,9 +23,9 @@ what makes a retry safe. Change ``importeTotal`` or ``tipoFactura`` between
 attempts and you get ``409 INVOICE_IDENTITY_CONFLICT``, correctly, because that
 is a different invoice wearing the same number.
 
-Routes that are *not* identity-idempotent (creating a webhook, registering a
-device) are never retried after a network error, because a duplicate would be a
-real second object.
+The calls left out (creating a client or a webhook, registering a device, linking
+clients to a webhook, signing or verifying a document) are never retried after a
+network error.
 """
 
 from __future__ import annotations
@@ -225,8 +228,8 @@ def _reintentable(err: errors.APIError, idempotente: bool) -> bool:
     if isinstance(err, errors.XmlPersistError):
         # One code, two outcomes. On `crear` the invoice is already signed and the
         # chain link sealed, and retrying answers 409 INVOICE_SIGNING_IN_FLIGHT for
-        # ever, which this client would then dutifully retry too. Only the variant
-        # whose message says nothing was sent may be sent again.
+        # ever, which this client would then dutifully retry too. Only the variants
+        # that left nothing behind may be sent again.
         return err.reintentable
     if err.status in (502, 504):
         return idempotente  # the request may well have run to completion

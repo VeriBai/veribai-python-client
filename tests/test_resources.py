@@ -99,13 +99,13 @@ class TestNif:
         mock_http.add(mock_http.POST, f"{MANAGE}/v1/nif/validar", json={"resultados": []})
         client.nif.validar(
             [
-                {"nif": "B26682641", "nombre": "SKY CLOUD INFRASTRUCTURE SL"},
+                {"nif": "B00000000", "nombre": "EMPRESA EJEMPLO SL"},
                 {"nif": "12345678Z", "nombre": "NOMBRE APELLIDO"},
             ]
         )
         assert cuerpo(mock_http) == {
             "nifs": [
-                {"nif": "B26682641", "nombre": "SKY CLOUD INFRASTRUCTURE SL"},
+                {"nif": "B00000000", "nombre": "EMPRESA EJEMPLO SL"},
                 {"nif": "12345678Z", "nombre": "NOMBRE APELLIDO"},
             ]
         }
@@ -116,7 +116,7 @@ class TestNif:
         # message carries the reason the API's own 400 does not: the census cache is
         # keyed on (nif, nombre).
         with pytest.raises(ValueError, match="bare NIF string is not enough"):
-            client.nif.validar(["B26682641"])
+            client.nif.validar(["B00000000"])
 
     def test_nombre_vacio_se_rechaza(self, client):
         with pytest.raises(ValueError, match="nifs\\[0\\]: 'nombre' is required"):
@@ -182,6 +182,50 @@ class TestClientes:
         mock_http.add(mock_http.GET, f"{MANAGE}/v1/clientes", json={})
         client.clientes.listar(incluir_eliminados=True)
         assert mock_http.calls[0].request.params == {"incluirEliminados": "true"}
+
+    def test_listar_es_una_pagina(self, client, mock_http):
+        mock_http.add(
+            mock_http.GET, f"{MANAGE}/v1/clientes", json={"clientes": [], "proximaPagina": "p2"}
+        )
+        pagina = client.clientes.listar(limite=100, cursor="p1")
+        assert mock_http.calls[0].request.params == {"limite": "100", "cursor": "p1"}
+        assert pagina["proximaPagina"] == "p2"
+
+    def test_iterar_recorre_todas_las_paginas(self, client, mock_http):
+        # `listar()` alone reads 20 rows, so an account with more clients than that
+        # looked complete and was not. A page can also be empty and still have a next
+        # one, and the last page has no `proximaPagina` key at all.
+        for pagina in (
+            {"clientes": [{"nif": "B1"}], "proximaPagina": "p2"},
+            {"clientes": [], "proximaPagina": "p3"},
+            {"clientes": [{"nif": "B2"}]},
+        ):
+            mock_http.add(mock_http.GET, f"{MANAGE}/v1/clientes", json=pagina)
+        clientes = client.clientes.iterar(incluir_eliminados=True, limite=1)
+        assert [c["nif"] for c in clientes] == ["B1", "B2"]
+        filtros = {"incluirEliminados": "true", "limite": "1"}
+        assert [c.request.params for c in mock_http.calls] == [
+            filtros,
+            {**filtros, "cursor": "p2"},
+            {**filtros, "cursor": "p3"},
+        ]
+
+    def test_iterar_con_tope_de_paginas(self, client, mock_http):
+        mock_http.add(
+            mock_http.GET,
+            f"{MANAGE}/v1/clientes",
+            json={"clientes": [{"nif": "B1"}], "proximaPagina": "p2"},
+        )
+        assert len(list(client.clientes.iterar(max_paginas=1))) == 1
+        assert len(mock_http.calls) == 1
+
+    def test_cursor_invalido(self, client, mock_http):
+        mock_http.add(
+            mock_http.GET, f"{MANAGE}/v1/clientes", json=error("INVALID_CURSOR"), status=400
+        )
+        with pytest.raises(veribai.ValidationError) as exc:
+            client.clientes.listar(cursor="caducado")
+        assert exc.value.code == "INVALID_CURSOR"
 
     def test_asientos(self, client, mock_http):
         mock_http.add(
@@ -376,9 +420,11 @@ class TestDispositivos:
 class TestRepresentacion:
     def test_generar(self, client, mock_http):
         mock_http.add(
-            mock_http.GET, f"{MANAGE}/v1/clientes/B1/representacion/generar", json={"url": "u"}
+            mock_http.GET,
+            f"{MANAGE}/v1/clientes/B1/representacion/generar",
+            json={"message": "ok", "nif": "B1", "tipo": "anexo_i", "pdfBase64": "JVBERg=="},
         )
-        assert client.representacion.generar("B1")["url"] == "u"
+        assert client.representacion.generar("B1")["pdfBase64"] == "JVBERg=="
 
     def test_firmar_codifica_los_binarios(self, client, mock_http):
         mock_http.add(mock_http.POST, f"{MANAGE}/v1/clientes/B1/representacion/firmar", json={})
@@ -567,6 +613,23 @@ class TestWebhooks:
         mock_http.add(mock_http.DELETE, f"{MANAGE}/v1/webhooks/w1", json={})
         client.webhooks.eliminar("w1")
         assert [c.request.method for c in mock_http.calls] == ["GET", "GET", "DELETE"]
+
+    def test_listar_sin_argumentos_no_envia_parametros(self, client, mock_http):
+        mock_http.add(mock_http.GET, f"{MANAGE}/v1/webhooks", json={"webhooks": []})
+        client.webhooks.listar()
+        assert mock_http.calls[0].request.params == {}
+
+    def test_iterar_recorre_todas_las_paginas(self, client, mock_http):
+        for pagina in (
+            {"webhooks": [{"idWebhook": "w1"}], "proximaPagina": "p2"},
+            {"webhooks": [{"idWebhook": "w2"}]},
+        ):
+            mock_http.add(mock_http.GET, f"{MANAGE}/v1/webhooks", json=pagina)
+        assert [w["idWebhook"] for w in client.webhooks.iterar(limite=1)] == ["w1", "w2"]
+        assert [c.request.params for c in mock_http.calls] == [
+            {"limite": "1"},
+            {"limite": "1", "cursor": "p2"},
+        ]
 
     def test_vincular_y_desvincular_clientes(self, client, mock_http):
         mock_http.add(mock_http.GET, f"{MANAGE}/v1/webhooks/w1/clientes", json={})

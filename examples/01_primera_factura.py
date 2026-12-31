@@ -33,7 +33,7 @@ def main() -> None:
                 "tipoFactura": "F1",
                 "descripcion": "Servicios de consultoría",
             },
-            "destinatario": {"nif": "B00000000", "nombre": "CLIENTE, SL"},
+            "destinatario": {"nif": "B11111119", "nombre": "CLIENTE, SL"},
             "detalleDesglose": [
                 {
                     "impuesto": "01",

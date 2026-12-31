@@ -19,7 +19,10 @@ class RepresentacionRecurso(Recurso):
     """Generate, sign and check the representation document for one client."""
 
     def generar(self, nif: str) -> Dict[str, Any]:
-        """Produce the unsigned PDF and a signed download URL.
+        """Produce the unsigned PDF, inline.
+
+        Returns ``{message, nif, tipo, pdfBase64}``. There is no URL to download:
+        decode ``pdfBase64``.
 
         The document type follows the client's ``hacienda``. If the client row is
         missing data the form needs, the ``400`` names the gaps in
@@ -36,7 +39,14 @@ class RepresentacionRecurso(Recurso):
         certificado: Union[bytes, str],
         password: str,
     ) -> Dict[str, Any]:
-        """Cloud-sign the document with a PKCS#12 certificate.
+        """Sign a PDF with a PKCS#12 certificate, and get it back signed.
+
+        **This registers nothing.** It is a step before :meth:`verificar`, not an
+        alternative to it: send the ``pdfFirmado`` of the answer to
+        :meth:`verificar`, or the client stays unsigned::
+
+            firmado = client.representacion.firmar(nif, pdf=pdf, certificado=p12, password=clave)
+            client.representacion.verificar(nif, pdf_firmado=firmado["pdfFirmado"])
 
         Args:
             pdf: the unsigned PDF, as bytes or base64 text.
@@ -45,9 +55,8 @@ class RepresentacionRecurso(Recurso):
 
         The certificate and its password travel to VeriBai over TLS to be used
         for this one signature. If that is not acceptable to the client (and for
-        many it will not be) sign the PDF on their own machine and upload the
-        result with :meth:`verificar` instead; the two paths end in the same
-        stored mandate.
+        many it will not be) sign the PDF on their own machine and send the result
+        to :meth:`verificar`. VeriBai keeps neither of the two.
         """
         cuerpo = {
             "pdf": _b64(pdf),
@@ -59,7 +68,11 @@ class RepresentacionRecurso(Recurso):
         )
 
     def verificar(self, nif: str, *, pdf_firmado: Union[bytes, str]) -> Dict[str, Any]:
-        """Upload a document signed elsewhere, for verification and storage."""
+        """Verify the signed document and register it.
+
+        The only call that registers a signature made with a certificate, whether
+        :meth:`firmar` made it or the client did on their own machine.
+        """
         return dict(
             self._post(
                 f"/v1/clientes/{_nif(nif)}/representacion/verificar",
@@ -115,8 +128,7 @@ class RepresentacionRecurso(Recurso):
         to retry after a network error, so the client does. To get a new link
         before ``caducaEn``, end the open session with :meth:`cancelar_firma`.
 
-        The account has to be enabled for it (``403 IDENTITY_SIGNING_NOT_ENABLED``
-        otherwise) and the client must be an autónomo
+        Open to every account. The client must be an autónomo
         (``400 IDENTITY_SIGNING_ONLY_AUTONOMOS``). After 2 refused sessions on the
         same day no new one opens until the next
         (``409 IDENTITY_SIGNING_DAILY_LIMIT``, with ``nuevaSesionDesde`` in
@@ -142,11 +154,14 @@ class RepresentacionRecurso(Recurso):
     def estado(self, nif: str) -> Dict[str, Any]:
         """Current mandate status.
 
-        ``firmaEnCurso`` is true while a generated document is waiting for its
-        ``verificar``: a document is out in the world, unreturned.
+        Decide on ``estadoRepresentacion``. ``firmaEnCurso`` only says that the client
+        has a draft, and while it is true an edit of the client's ``nombre``,
+        ``direccion`` or ``representante`` is ``409 SIGNING_IN_PROGRESS``. It **stays
+        true** after a :meth:`firmar_identidad` session ends ``rechazada`` or
+        ``caducada``: call :meth:`cancelar_firma` before you edit the client.
 
         ``sesionIdentidad`` is present once a :meth:`firmar_identidad` was started
-        for the client. Its ``estado`` is ``abierta``, ``completada``,
+        for the client, with a LIVE key only. Its ``estado`` is ``abierta``, ``completada``,
         ``rechazada`` or ``caducada``, with a ``motivo`` code when there is
         something to explain. Polling this while a session is ``abierta`` also
         makes VeriBai look at it, so the result shows up here without a webhook.
@@ -156,8 +171,10 @@ class RepresentacionRecurso(Recurso):
     def cancelar_firma(self, nif: str) -> Dict[str, Any]:
         """Abandon an in-flight signing, so a fresh document can be generated.
 
-        Also ends an open :meth:`firmar_identidad` session: its link stops working
-        at once, nothing is charged and no webhook event follows.
+        With a LIVE key it also ends an open :meth:`firmar_identidad` session: its
+        link stops working at once, nothing is charged and no webhook event follows.
+        With a TEST key the answer is a ``200`` too, but only the TEST draft is
+        cancelled: the LIVE session and its link stay open.
         """
         return dict(self._delete(f"/v1/clientes/{_nif(nif)}/representacion/firma-en-curso").datos)
 

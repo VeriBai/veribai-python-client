@@ -41,13 +41,20 @@ class FacturasRecurso(Recurso):
     ) -> Pagina:
         """One page of registered invoices (``GET /v1/facturas``).
 
-        ``fecha_inicio``/``fecha_fin`` are ISO-8601 bounds on the **registration**
-        date, not the issue date. A value above the maximum ``limite`` is capped
-        rather than refused; a non-integer or non-positive one is a 400.
+        ``fecha_inicio``/``fecha_fin`` are inclusive bounds on ``fechaRegistro``, the
+        moment VeriBai received the invoice, not its issue date. Send **UTC instants**
+        with a ``Z``: ``2026-06-19T00:00:00Z`` to ``2026-06-19T23:59:59Z`` is that
+        whole day.
 
-        A row carries ``documentoDisponible: true`` only for an invoice issued
-        from the VeriBai dashboard whose PDF is stored; otherwise the key is
-        absent, never ``false``. The PDF is downloadable from the dashboard only.
+        A value above the maximum ``limite`` is capped rather than refused; a
+        non-integer or non-positive one is a 400. With ``estado`` or
+        ``sistema_fiscal`` a page can be short, **even empty**, and still have a next
+        one: only a ``None`` ``proxima_pagina`` is the end.
+
+        A row carries ``documentoDisponible: true`` only for an invoice VeriBai
+        issued (from the dashboard, or with ``POST /v1/documentos/emitir``) whose PDF
+        is stored; otherwise the key is absent, never ``false``. The PDF is at
+        ``GET /v1/documentos/{idFactura}``.
         """
         params = limpiar(
             {
@@ -81,16 +88,18 @@ class FacturasRecurso(Recurso):
     def obtener(self, id_factura: str, *, nif_emisor: str) -> Dict[str, Any]:
         """One invoice with all its submission records (``GET /v1/facturas/{id}``).
 
-        For TicketBAI, ``idTbai`` is the invoice's **current** identifier: a
-        subsanación mints a new one, and each alta/subsanación record keeps its
-        own ``idTbai``. Cancellation records carry none, and VeriFactu invoices
+        For TicketBAI, ``idTbai`` is the identifier of the record **in force**, the
+        accepted one that ``idRegistroActual`` names. In Araba and Bizkaia an accepted
+        subsanación brings a new one; in Gipuzkoa the original stays. A rejected
+        record never changes it, and each alta/subsanación record keeps its own
+        ``idTbai``. Cancellation records carry none, and VeriFactu invoices
         have none at all: the key is absent, never ``None``, so read it with
         ``.get``. ``idRegistroTbai`` is the hacienda's receipt reference, not the
         identifier.
 
-        ``factura.documentoDisponible`` is ``true`` only for a dashboard-issued
-        invoice whose PDF is stored; API-filed invoices omit the key. Its absence
-        means no document, not an error.
+        ``factura.documentoDisponible`` is ``true`` only for an invoice VeriBai issued
+        and whose PDF is stored; invoices sent with ``crear`` omit the key. Its
+        absence means no document, not an error.
         """
         return dict(
             self._get(
@@ -157,6 +166,11 @@ class FacturasRecurso(Recurso):
         allow at least a couple of minutes; TicketBAI usually answers in seconds,
         unless the foral is down, in which case the record stays in flight while
         the API re-sends it (for up to about a day) and this call times out.
+
+        **Not for a subsanación of an invoice that is already registered.** The invoice
+        keeps reading ``registrada`` while the correction is in flight, so this returns
+        at once with the old verdict. Read the correction's own record instead, in
+        ``registros`` of :meth:`obtener` or with ``client.registros.obtener``.
 
         Args:
             timeout: seconds to wait before giving up. Giving up is not a
@@ -229,6 +243,11 @@ class FacturasRecurso(Recurso):
         XAdES signature, for VeriFactu this invoice's registro lifted out of the
         SOAP batch. There is deliberately no fallback to the pre-submission
         working copy, so the answer never depends on *when* you ask.
+
+        It is always an alta or a subsanación, the newest one accepted without errors:
+        an annulled invoice still answers its alta. The document of a cancellation, or
+        of any other attempt, is at ``GET /v1/registros/{idRegistro}/xml``, which has
+        no method in this client yet.
 
         While a submission is in flight there is nothing to serve yet and the API
         answers ``404 SUBMISSION_IN_PROGRESS``, raised here as

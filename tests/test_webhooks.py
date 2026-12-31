@@ -23,7 +23,7 @@ CUERPO = json.dumps(
         "timestamp": "2026-09-15T10:00:00Z",
         "datos": {
             "sistemaFiscal": "verifactu",
-            "nifEmisor": "B12345674",
+            "nifEmisor": "B00000000",
             "idFactura": "FAC-1",
             "numSerieFactura": "A1",
             "tipoFactura": "F1",
@@ -102,7 +102,7 @@ class TestParseo:
         assert entrega.evento == "factura.registrada"
         assert entrega.registrada is True
         assert entrega.rechazada is False
-        assert entrega.nif_emisor == "B12345674"
+        assert entrega.nif_emisor == "B00000000"
         assert entrega.id_factura == "FAC-1"
         assert entrega.sistema_fiscal == "verifactu"
         assert entrega.datos["csvAeat"] == "CSV-1"
@@ -152,7 +152,7 @@ class TestRechazo:
                 "timestamp": "2026-09-15T10:00:00Z",
                 "datos": {
                     "sistemaFiscal": "ticketbai",
-                    "nifEmisor": "B12345674",
+                    "nifEmisor": "B00000000",
                     "idFactura": "FAC-2",
                     "tipoRegistro": "alta",
                     "motivoRechazo": motivo,
@@ -206,7 +206,7 @@ class TestAceptadaConErrores:
                 "timestamp": "2026-12-14T10:00:00Z",
                 "datos": {
                     "sistemaFiscal": "verifactu",
-                    "nifEmisor": "B12345674",
+                    "nifEmisor": "B00000000",
                     "idFactura": "FAC-3",
                     "estadoFactura": "aceptada_con_errores",
                     "tipoRegistro": "alta",

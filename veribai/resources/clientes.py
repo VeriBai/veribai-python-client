@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, Mapping, Optional
+from typing import Any, Dict, Iterator, Mapping, Optional
 from urllib.parse import quote
 
+from ..pagination import construir_pagina, iterar_paginas
 from ..serialization import limpiar, preparar
 from ._base import Recurso
 
@@ -14,12 +15,24 @@ class ClientesRecurso(Recurso):
 
     Two fields are worth reading twice before you create one, because neither is
     recoverable through the API: ``hacienda`` is **immutable**, and a self-emisor
-    (a client whose NIF is your own) can be neither deleted nor deactivated. Pick
-    the tax authority deliberately.
+    (a client whose NIF is your own) cannot be deactivated, in TEST or in LIVE. No
+    route of the API deletes a client. Pick the tax authority deliberately.
     """
 
-    def listar(self, *, incluir_eliminados: bool = False) -> Dict[str, Any]:
-        """All your secondary clients plus the plan's seat figures.
+    def listar(
+        self,
+        *,
+        incluir_eliminados: bool = False,
+        limite: Optional[int] = None,
+        cursor: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """**One page** of your secondary clients, plus the plan's seat figures.
+
+        The API returns 20 clients unless you ask for more with ``limite`` (up to
+        100; a larger value is cut to 100). When there are more, the answer carries
+        ``proximaPagina``: pass it back as ``cursor``. The key is absent on the last
+        page, so read it with ``.get``. ``total`` counts the rows of this page. Use
+        :meth:`iterar` to read them all.
 
         ``clientesUsados`` counts **active** clients, not rows: deactivating or
         soft-deleting one decrements it. So an account with inactive rows reports
@@ -30,8 +43,34 @@ class ClientesRecurso(Recurso):
         ``limitePlan`` as "no cap known", because ``0`` means "you are at your cap"
         and would hide a create button from an account that has none.
         """
-        params = limpiar({"incluirEliminados": _bool(incluir_eliminados)})
+        params = limpiar(
+            {
+                "incluirEliminados": _bool(incluir_eliminados),
+                "limite": limite,
+                "cursor": cursor,
+            }
+        )
         return dict(self._get("/v1/clientes", params=params).datos)
+
+    def iterar(
+        self,
+        *,
+        incluir_eliminados: bool = False,
+        limite: Optional[int] = None,
+        max_paginas: Optional[int] = None,
+    ) -> Iterator[Dict[str, Any]]:
+        """Walk every page of :meth:`listar`, yielding clients.
+
+        One page is one call against the monthly quota, so ``limite=100`` costs the
+        fewest calls.
+        """
+        return iterar_paginas(
+            lambda cursor: construir_pagina(
+                self.listar(incluir_eliminados=incluir_eliminados, limite=limite, cursor=cursor),
+                "clientes",
+            ),
+            max_paginas=max_paginas,
+        )
 
     def asientos(self) -> Dict[str, Optional[int]]:
         """Just the seat figures, as ``{limite, usados, disponibles}``.
@@ -63,6 +102,16 @@ class ClientesRecurso(Recurso):
         it. A TicketBAI alta for such an emisor without it is a ``400`` before
         anything is signed.
 
+        ``direccion`` is required, and ``hacienda`` must be the one of its
+        ``codigoPostal``: ``01``, ``20`` and ``48`` take the TicketBAI hacienda of
+        that province, any other takes ``verifactu``. ``tipoUsuario`` must match the
+        form of the NIF. Each of these is a ``400 VALIDATION_ERROR`` from the API.
+
+        ``409`` has four codes, so branch on ``code``: ``CLIENT_LIMIT_REACHED``,
+        ``SELF_CLIENT_CONFLICT``, ``PAYMENT_PENDING`` (LIVE only: the account owes a
+        payment) and ``CLIENT_CREATE_CONFLICT`` (another creation was being written
+        at that instant: send the same request again).
+
         On your **own** NIF, ``direccion`` is also the account's fiscal address
         (always in LIVE; in TEST only while the account has no LIVE emisor). If
         that copy failed, the response carries ``aviso``.
@@ -78,8 +127,16 @@ class ClientesRecurso(Recurso):
         """Partial update (``PATCH /v1/clientes/{nif}``).
 
         ``nombre``, ``direccion``, ``representante``, ``epigrafeIAE`` and
-        ``portalHabilitado`` only. Touching ``hacienda`` answers ``409`` with
-        ``camposBloqueados``. ``epigrafeIAE`` follows the same rule as
+        ``portalHabilitado`` only. ``hacienda``, ``tipoUsuario``, ``estado`` and
+        ``nif`` are **ignored without an error**: the answer is a ``200`` with the
+        stored values, so check them there. A body with nothing else is a ``400``.
+
+        While a representation document is being signed, changing ``nombre``,
+        ``direccion`` or ``representante`` is ``409 SIGNING_IN_PROGRESS``
+        (:class:`~veribai.errors.RepresentationSigningError`), with
+        ``camposBloqueados`` in ``exc.payload``.
+
+        ``epigrafeIAE`` follows the same rule as
         :meth:`crear` (autónomos and ``E``/``J`` empresas under ``tbai-bizkaia``),
         and a ``direccion`` change on your own NIF also moves the account's
         fiscal address (``aviso`` if that copy failed).
@@ -96,7 +153,13 @@ class ClientesRecurso(Recurso):
 
         It does **not** undelete: a soft-deleted client answers
         ``409 CLIENT_DELETED``, because only the restore path checks the 30-day
-        window and clears the deletion markers.
+        window and clears the deletion markers. That path is in the dashboard; an
+        API key has no restore route.
+
+        The other ``409`` codes: ``SELF_CLIENT_PROTECTED`` (your own NIF cannot be
+        toggled), ``PAYMENT_PENDING`` (reactivating in LIVE while the account owes a
+        payment), ``CLIENT_STATUS_INVALID``, and ``STATUS_CONFLICT`` (another write
+        was in the way; nothing changed, retry).
 
         Note ``entorno`` is present on a real state change and absent when the
         call was a no-op, so do not read it unconditionally.
@@ -123,9 +186,11 @@ class ClientesRecurso(Recurso):
         cliente}``.
 
         ``404 SECONDARY_CLIENT_NOT_FOUND`` covers missing, not yours and
-        soft-deleted in TEST alike. ``409`` has three codes, so branch on ``code``:
+        soft-deleted in TEST alike. ``409`` has five codes, so branch on ``code``:
         ``LIVE_NOT_PROVISIONED`` (no LIVE environment yet), ``CLIENT_DELETED_IN_LIVE``
-        (restore it in LIVE instead) and ``CLIENT_LIMIT_REACHED``.
+        (restore it in LIVE instead), ``CLIENT_LIMIT_REACHED``, ``PAYMENT_PENDING``
+        (the account owes a payment) and ``CONFLICT`` (another creation was being
+        written at that instant: send the request again).
         """
         return dict(self._post(f"/v1/clientes/{_nif(nif)}/promover", idempotente=True).datos)
 

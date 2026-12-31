@@ -227,10 +227,12 @@ class RegistrosRecurso(Recurso):
         cover the overlap too. It is updated in place and pruned after each poll
         to the keys that can still repeat, so it stays bounded (about one
         overlap's worth of records) however long the poller runs. It lives in
-        memory: across restarts, make ``procesar`` idempotent on the same key. A record
-        may legitimately reappear with a new ``estado`` (VeriFactu's
-        ``aceptada_con_errores`` followed by a final verdict): a new key, so it
-        is yielded.
+        memory: across restarts, make ``procesar`` idempotent on the same key.
+
+        Each record gets **one** answer. ``aceptada_con_errores`` never changes on its
+        own: the subsanación that corrects it is a new record, with its own
+        ``idRegistro``. To follow an invoice to its final state, group the records by
+        ``idFactura``.
 
         ``desde`` must be an aware ``datetime``. Keep it, not a cursor, between
         runs: cursors expire after 24 hours.

@@ -12,7 +12,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
-#: Lifecycle values that mean the invoice reached a settled state.
+#: Lifecycle values that mean the invoice reached a settled state. The API never
+#: returns ``rectificada``: an invoice corrected by a rectificativa stays
+#: ``registrada`` and carries ``rectificadaPor``. The value is kept for compatibility.
 ESTADOS_FACTURA_TERMINALES = frozenset({"registrada", "anulada", "rectificada"})
 
 #: Pipeline values that mean the authority has answered, one way or another.
